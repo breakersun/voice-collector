@@ -1,0 +1,32 @@
+services:
+  collector:
+    build: .
+    restart: unless-stopped
+    environment:
+      ENV: production
+      STORAGE_BACKEND: local
+      DATA_DIR: /data/recordings
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?ADMIN_TOKEN is required}
+      ACCESS_CODE: ${ACCESS_CODE:-}
+      PORT: "8080"
+    volumes:
+      - ./data/recordings:/data/recordings
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - collector
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

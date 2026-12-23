@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>OK, BDX</title>
+  <link rel="stylesheet" href="/static/css/styles.css" />
+</head>
+<body class="no-select">
+  <canvas id="confetti-canvas" class="confetti-canvas hidden"></canvas>
+
+  <div class="participant-page">
+    <main class="portrait-shell">
+
+      <!-- Non-dismissible In-App WebView Guard (WeChat / Feishu / DingTalk / IG / FB / Line) -->
+      <div id="webview-guard" class="webview-guard hidden" role="alert">
+        <div class="webview-icon">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+        </div>
+        <h2 id="webview-title" class="webview-title"></h2>
+        <p id="webview-desc" class="webview-desc"></p>
+      </div>
+
+      <!-- Mid-Session Drop Progress Confirmation Modal -->
+      <div id="quit-confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="modal-card">
+          <div>
+            <h3 id="quit-modal-title" class="modal-title"></h3>
+            <p id="quit-modal-desc" class="modal-desc"></p>
+          </div>
+          <div class="modal-actions">
+            <button type="button" id="btn-quit-cancel" class="btn-tint btn-modal"></button>
+            <button type="button" id="btn-quit-confirm" class="btn-danger btn-modal"></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Minimal Header -->
+      <header class="top-header">
+        <div>
+          <div id="hdr-brand" class="brand-mark">
+            <span class="brand-dot"></span>
+            <span class="brand-title">OK, BDX</span>
+          </div>
+          <button id="btn-quit-session" type="button" class="icon-exit-btn hidden" aria-label="Exit">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <div class="lang-toggle">
+          <button type="button" id="lang-btn-en" class="lang-btn">EN</button>
+          <button type="button" id="lang-btn-zh" class="lang-btn">中文</button>
+        </div>
+      </header>
+
+      <!-- SCREEN 1: WELCOME & METADATA -->
+      <section id="screen-welcome" class="screen-welcome">
+        <div class="welcome-top">
+          <div id="resume-banner" class="resume-banner hidden">
+            <span id="resume-desc" class="resume-text"></span>
+            <div class="resume-actions">
+              <button type="button" id="btn-resume-go" class="btn-primary btn-pill-sm"></button>
+              <button type="button" id="btn-resume-new" class="btn-outline btn-pill-sm"></button>
+            </div>
+          </div>
+
+          <div class="hero-block">
+            <h1 class="hero-title">"OK, BDX"</h1>
+            <p id="env-tags" class="hero-sub"></p>
+          </div>
+
+          <div class="form-stack">
+            <div class="field-group">
+              <label id="lbl-accent" class="field-label"></label>
+              <div id="accent-group" class="chip-grid-3"></div>
+              <input id="inp-accent-other" type="text" maxlength="24" class="text-input hidden" />
+            </div>
+
+            <div class="field-group">
+              <label id="lbl-gender" class="field-label"></label>
+              <div id="gender-group" class="chip-grid-3"></div>
+            </div>
+
+            <div class="field-group">
+              <label id="lbl-name" for="inp-name" class="field-label"></label>
+              <input id="inp-name" type="text" maxlength="24" class="text-input" />
+            </div>
+
+            <div id="access-code-group" class="field-group hidden">
+              <label id="lbl-access-code" for="inp-access-code" class="field-label"></label>
+              <input id="inp-access-code" type="text" maxlength="32" class="text-input" />
+            </div>
+          </div>
+        </div>
+
+        <div class="welcome-footer">
+          <label class="consent-row">
+            <input id="chk-consent" type="checkbox" checked />
+            <span id="lbl-consent" class="consent-text"></span>
+          </label>
+          <p id="s1-error" class="error-line hidden"></p>
+          <button type="button" id="btn-start-session" class="btn-primary btn-start"></button>
+        </div>
+      </section>
+
+      <!-- SCREEN 2: PORTRAIT RECORDER -->
+      <section id="screen-recorder" class="screen-recorder hidden">
+        <div class="rail-section">
+          <div class="rail-meta">
+            <span id="prog-step" class="step-counter">01 / 20</span>
+            <span id="bt-pill" class="bt-pill hidden"></span>
+          </div>
+          <div id="pill-rail" class="pill-rail"></div>
+        </div>
+
+        <div id="prompt-stage" class="prompt-stage">
+          <span id="card-cue-pill" class="hidden"></span>
+          <p id="card-prompt-text" class="prompt-text"></p>
+        </div>
+
+        <div class="recorder-controls">
+          <div class="wave-box">
+            <canvas id="wave-canvas" class="wave-canvas"></canvas>
+            <div class="wave-footer">
+              <span id="qc-error-text" class="qc-msg"></span>
+              <span id="timer-readout" class="timer-readout">0:00.0</span>
+            </div>
+          </div>
+
+          <button type="button" id="btn-soft-bypass" class="soft-link-btn hidden"></button>
+          <button type="button" id="btn-retry-upload" class="soft-link-btn retry-upload hidden"></button>
+
+          <div class="thumb-row">
+            <button type="button" id="btn-prev-card" class="btn-outline nav-circle-btn" aria-label="Previous">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+            </button>
+
+            <div id="center-record-wrap">
+              <button type="button" id="btn-main-mic" class="mic-btn" aria-label="Record">
+                <span id="mic-outer-ring" class="mic-ring"></span>
+                <span id="mic-inner-shape" class="mic-inner"></span>
+              </button>
+            </div>
+
+            <div id="center-review-wrap" class="review-icons hidden">
+              <button type="button" id="btn-icon-play" class="btn-tint action-circle-btn" aria-label="Play">
+                <span id="icon-play-svg"></span>
+              </button>
+              <button type="button" id="btn-icon-discard" class="action-circle-btn danger-outline" aria-label="Discard">
+                <span id="icon-discard-svg"></span>
+              </button>
+            </div>
+
+            <button type="button" id="btn-next-card" class="btn-outline nav-right-btn" aria-label="Next">
+              <span id="right-nav-content"></span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- SCREEN 3: CELEBRATION -->
+      <section id="screen-complete" class="screen-complete hidden">
+        <button type="button" id="btn-celebrate-badge" class="celebrate-badge" aria-label="Celebrate">
+          🎉
+        </button>
+        <div>
+          <h2 id="s3-title" class="complete-title"></h2>
+          <p id="s3-desc" class="complete-desc"></p>
+        </div>
+        <button type="button" id="btn-another-person" class="btn-primary btn-another"></button>
+      </section>
+
+    </main>
+  </div>
+
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>

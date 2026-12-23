@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+vendor/
+.pytest_cache/
+.firebaserc
+.env
+.env.*
+data/
+node_modules/
+*.log
+.DS_Store

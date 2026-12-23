@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OK, BDX — Admin</title>
+  <link rel="stylesheet" href="/static/css/styles.css" />
+</head>
+<body>
+  <div class="admin-page">
+    <div class="admin-container">
+
+      <!-- Language switcher top-right -->
+      <div style="display:flex;justify-content:flex-end;margin-bottom:12px;">
+        <div class="lang-toggle">
+          <button type="button" id="lang-btn-en" class="lang-btn">EN</button>
+          <button type="button" id="lang-btn-zh" class="lang-btn">中文</button>
+        </div>
+      </div>
+
+      <!-- Password Login Gate -->
+      <section id="admin-login-gate" class="admin-login-card">
+        <div class="admin-lock-badge">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        </div>
+        <h2 id="adm-login-title" class="modal-title"></h2>
+        <form id="admin-login-form" style="display:flex;flex-direction:column;gap:12px;">
+          <input id="inp-admin-pwd" type="password" autocomplete="current-password" class="text-input" />
+          <p id="adm-login-err" class="error-line hidden"></p>
+          <div style="display:flex;gap:8px;">
+            <a id="lnk-login-back" href="/" class="btn-outline admin-btn" style="text-decoration:none;display:inline-flex;align-items:center;"></a>
+            <button type="submit" id="btn-adm-unlock" class="btn-primary admin-btn" style="flex:1;"></button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Unlocked Dashboard -->
+      <section id="admin-content" class="hidden">
+        <div class="admin-topbar">
+          <div style="display:flex;align-items:center;gap:12px;">
+            <a id="lnk-adm-back" href="/" class="btn-outline admin-btn" style="text-decoration:none;"></a>
+            <h1 id="adm-title" class="admin-title"></h1>
+          </div>
+          <div class="admin-toolbar">
+            <button type="button" id="btn-adm-refresh" class="btn-outline admin-btn"></button>
+            <button type="button" id="btn-adm-csv" class="btn-outline admin-btn"></button>
+            <button type="button" id="btn-adm-zip" class="btn-primary admin-btn"></button>
+            <button type="button" id="btn-adm-zip-all" class="btn-tint admin-btn"></button>
+            <button type="button" id="btn-adm-lock" class="btn-outline admin-btn"></button>
+          </div>
+        </div>
+
+        <div id="admin-kpis" class="kpi-grid"></div>
+        <div id="admin-sessions" class="session-list"></div>
+      </section>
+
+    </div>
+  </div>
+
+  <script type="module" src="/static/js/admin.js"></script>
+</body>
+</html>

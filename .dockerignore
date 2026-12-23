@@ -1,0 +1,14 @@
+.git/
+.gitignore
+.firebaserc
+.env*
+.venv/
+venv/
+vendor/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+data/
+tests/
+*.log
+.DS_Store

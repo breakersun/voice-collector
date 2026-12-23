@@ -1,0 +1,5 @@
+# Replace with your domain when self-hosting on a VPS.
+# Caddy automatically provisions and renews Let's Encrypt TLS certificates.
+voice.example.com {
+    reverse_proxy collector:8080
+}

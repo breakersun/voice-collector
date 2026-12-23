@@ -1,0 +1,202 @@
+[
+  {
+    "id": "01",
+    "key": "01_ok_bdx",
+    "category": "wake_only",
+    "text": "OK, BDX",
+    "cue_en": "",
+    "cue_zh": "",
+    "cue_kind": "none",
+    "default_included": true
+  },
+  {
+    "id": "02",
+    "key": "02_ok_bdx",
+    "category": "wake_only",
+    "text": "OK, BDX",
+    "cue_en": "Repeat · Take 2",
+    "cue_zh": "再录一遍 · 第 2 遍",
+    "cue_kind": "repeat",
+    "default_included": true
+  },
+  {
+    "id": "03",
+    "key": "03_ok_bdx",
+    "category": "wake_only",
+    "text": "OK, BDX",
+    "cue_en": "Repeat · Take 3",
+    "cue_zh": "再录一遍 · 第 3 遍",
+    "cue_kind": "repeat",
+    "default_included": true
+  },
+  {
+    "id": "04",
+    "key": "04_ok_bdx",
+    "category": "wake_only",
+    "text": "OK, BDX",
+    "cue_en": "Repeat · Take 4",
+    "cue_zh": "再录一遍 · 第 4 遍",
+    "cue_kind": "repeat",
+    "default_included": true
+  },
+  {
+    "id": "05",
+    "key": "05_ok_bdx",
+    "category": "wake_only",
+    "text": "OK, BDX",
+    "cue_en": "Repeat · Take 5",
+    "cue_zh": "再录一遍 · 第 5 遍",
+    "cue_kind": "repeat",
+    "default_included": true
+  },
+  {
+    "id": "06",
+    "key": "06_ok_bdx",
+    "category": "wake_only",
+    "text": "OK, BDX",
+    "cue_en": "Repeat · Take 6",
+    "cue_zh": "再录一遍 · 第 6 遍",
+    "cue_kind": "repeat",
+    "default_included": true
+  },
+  {
+    "id": "07",
+    "key": "07_ok_bdx",
+    "category": "wake_only",
+    "text": "OK, BDX",
+    "cue_en": "Take 7 · Slightly faster",
+    "cue_zh": "第 7 遍 · 稍快一点",
+    "cue_kind": "tone",
+    "default_included": true
+  },
+  {
+    "id": "08",
+    "key": "08_ok_bdx",
+    "category": "wake_only",
+    "text": "OK, BDX",
+    "cue_en": "Take 8 · Slightly slower",
+    "cue_zh": "第 8 遍 · 稍慢一点",
+    "cue_kind": "tone",
+    "default_included": true
+  },
+  {
+    "id": "09",
+    "key": "09_ok_bdx",
+    "category": "wake_only",
+    "text": "OK, BDX",
+    "cue_en": "Take 9 · Softer voice",
+    "cue_zh": "第 9 遍 · 轻声一点",
+    "cue_kind": "tone",
+    "default_included": true
+  },
+  {
+    "id": "10",
+    "key": "10_ok_bdx",
+    "category": "wake_only",
+    "text": "OK, BDX",
+    "cue_en": "Take 10 · Louder voice",
+    "cue_zh": "第 10 遍 · 响亮一点",
+    "cue_kind": "tone",
+    "default_included": true
+  },
+  {
+    "id": "11",
+    "key": "11_ok_bdx_come_here",
+    "category": "wake_command",
+    "text": "OK, BDX, come here",
+    "cue_en": "One smooth breath",
+    "cue_zh": "连贯念完",
+    "cue_kind": "tone",
+    "default_included": true
+  },
+  {
+    "id": "12",
+    "key": "12_ok_bdx_turn_left",
+    "category": "wake_command",
+    "text": "OK, BDX, turn left",
+    "cue_en": "One smooth breath",
+    "cue_zh": "连贯念完",
+    "cue_kind": "tone",
+    "default_included": true
+  },
+  {
+    "id": "13",
+    "key": "13_ok_bdx_follow_me",
+    "category": "wake_command",
+    "text": "OK, BDX, follow me",
+    "cue_en": "One smooth breath",
+    "cue_zh": "连贯念完",
+    "cue_kind": "tone",
+    "default_included": true
+  },
+  {
+    "id": "14",
+    "key": "14_ok_bdx_take_a_photo",
+    "category": "wake_command",
+    "text": "OK, BDX, take a photo",
+    "cue_en": "One smooth breath",
+    "cue_zh": "连贯念完",
+    "cue_kind": "tone",
+    "default_included": true
+  },
+  {
+    "id": "15",
+    "key": "15_ok_bdx_stop",
+    "category": "wake_command",
+    "text": "OK, BDX, stop",
+    "cue_en": "One smooth breath",
+    "cue_zh": "连贯念完",
+    "cue_kind": "tone",
+    "default_included": true
+  },
+  {
+    "id": "16",
+    "key": "16_neg_bdx",
+    "category": "confusable_neg",
+    "text": "BDX",
+    "cue_en": "Read as written",
+    "cue_zh": "照字面念",
+    "cue_kind": "contrast",
+    "default_included": true
+  },
+  {
+    "id": "17",
+    "key": "17_neg_ok_pdf",
+    "category": "confusable_neg",
+    "text": "OK, PDF",
+    "cue_en": "Read as written",
+    "cue_zh": "照字面念",
+    "cue_kind": "contrast",
+    "default_included": true
+  },
+  {
+    "id": "18",
+    "key": "18_neg_ok_gps",
+    "category": "confusable_neg",
+    "text": "OK, GPS",
+    "cue_en": "Read as written",
+    "cue_zh": "照字面念",
+    "cue_kind": "contrast",
+    "default_included": true
+  },
+  {
+    "id": "19",
+    "key": "19_neg_ok_cbs",
+    "category": "confusable_neg",
+    "text": "OK, CBS",
+    "cue_en": "Read as written",
+    "cue_zh": "照字面念",
+    "cue_kind": "contrast",
+    "default_included": true
+  },
+  {
+    "id": "20",
+    "key": "20_neg_hey_bdx",
+    "category": "confusable_neg",
+    "text": "Hey, BDX",
+    "cue_en": "Read as written",
+    "cue_zh": "照字面念",
+    "cue_kind": "contrast",
+    "default_included": true
+  }
+]

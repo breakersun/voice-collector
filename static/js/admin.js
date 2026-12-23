@@ -1,0 +1,402 @@
+import { I18N, detectInitialLang } from "./i18n.js";
+
+const SESSION_STORAGE_KEY = "ok_bdx_admin_token";
+let lang = detectInitialLang();
+let adminToken = sessionStorage.getItem(SESSION_STORAGE_KEY) || "";
+let dashboardData = null;
+const expandedSessions = new Set();
+
+let activeAudio = null;
+let activeAudioUrl = null;
+let activeAudioKey = null;
+
+const $ = (id) => document.getElementById(id);
+
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function stopAudio() {
+  if (activeAudio) {
+    activeAudio.onended = null;
+    activeAudio.onerror = null;
+    activeAudio.pause();
+    activeAudio = null;
+  }
+  if (activeAudioUrl) {
+    URL.revokeObjectURL(activeAudioUrl);
+    activeAudioUrl = null;
+  }
+  activeAudioKey = null;
+}
+
+async function adminFetch(url, options = {}) {
+  const headers = {
+    ...(options.headers || {}),
+    Authorization: `Bearer ${adminToken}`,
+  };
+  return await fetch(url, { ...options, headers });
+}
+
+async function loadDashboard() {
+  const resp = await adminFetch("/api/admin/sessions");
+  if (resp.status === 401 || resp.status === 429) {
+    lockDashboard(true, resp.status === 429 ? I18N[lang].errRateLimit : I18N[lang].admWrongPwd);
+    return false;
+  }
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  dashboardData = await resp.json();
+  $("admin-login-gate").classList.add("hidden");
+  $("admin-content").classList.remove("hidden");
+  renderDashboard();
+  return true;
+}
+
+function lockDashboard(showErr = false, customMsg = "") {
+  stopAudio();
+  adminToken = "";
+  dashboardData = null;
+  sessionStorage.removeItem(SESSION_STORAGE_KEY);
+  $("admin-content").classList.add("hidden");
+  $("admin-login-gate").classList.remove("hidden");
+  $("inp-admin-pwd").value = "";
+  const errEl = $("adm-login-err");
+  errEl.textContent = customMsg || I18N[lang].admWrongPwd;
+  errEl.classList.toggle("hidden", !showErr);
+}
+
+async function downloadAuthenticatedFile(url, filename) {
+  try {
+    const resp = await adminFetch(url);
+    if (resp.status === 401) {
+      lockDashboard(true);
+      return;
+    }
+    if (!resp.ok) return;
+    const blob = await resp.blob();
+    const objUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = objUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(objUrl), 2000);
+  } catch (_) {}
+}
+
+async function toggleClipPlayback(sessionId, clipId) {
+  const key = `${sessionId}:${clipId}`;
+  if (activeAudioKey === key) {
+    stopAudio();
+    renderDashboard();
+    return;
+  }
+  stopAudio();
+  try {
+    const resp = await adminFetch(
+      `/api/admin/sessions/${encodeURIComponent(sessionId)}/clips/${encodeURIComponent(clipId)}.wav`
+    );
+    if (resp.status === 401) {
+      lockDashboard(true);
+      return;
+    }
+    if (!resp.ok) return;
+    const blob = await resp.blob();
+    activeAudioUrl = URL.createObjectURL(blob);
+    activeAudio = new Audio(activeAudioUrl);
+    activeAudioKey = key;
+    renderDashboard();
+
+    activeAudio.onended = () => {
+      stopAudio();
+      renderDashboard();
+    };
+    activeAudio.onerror = () => {
+      stopAudio();
+      renderDashboard();
+    };
+    activeAudio.play().catch(() => {
+      stopAudio();
+      renderDashboard();
+    });
+  } catch (_) {
+    stopAudio();
+    renderDashboard();
+  }
+}
+
+async function toggleExcludeClip(sessionId, clipId, nextExcluded) {
+  try {
+    const resp = await adminFetch(
+      `/api/admin/sessions/${encodeURIComponent(sessionId)}/clips/${encodeURIComponent(clipId)}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ excluded: nextExcluded }),
+      }
+    );
+    if (resp.status === 401) {
+      lockDashboard(true);
+      return;
+    }
+    if (resp.ok) await loadDashboard();
+  } catch (_) {}
+}
+
+async function deleteSession(sessionId) {
+  if (!window.confirm(I18N[lang].admConfirmDel)) return;
+  stopAudio();
+  try {
+    const resp = await adminFetch(`/api/admin/sessions/${encodeURIComponent(sessionId)}`, {
+      method: "DELETE",
+    });
+    if (resp.status === 401) {
+      lockDashboard(true);
+      return;
+    }
+    if (resp.ok) {
+      expandedSessions.delete(sessionId);
+      await loadDashboard();
+    }
+  } catch (_) {}
+}
+
+function renderDashboard() {
+  if (!dashboardData) return;
+  const t = I18N[lang];
+  const { stats, sessions } = dashboardData;
+  const acc = stats.accents || {};
+
+  $("admin-kpis").innerHTML = `
+    <div class="kpi-card">
+      <div class="kpi-label">${escapeHtml(t.kpiSess)}</div>
+      <div class="kpi-value">${escapeHtml(stats.total_sessions)}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">${escapeHtml(t.kpiClips)}</div>
+      <div class="kpi-value">${escapeHtml(stats.active_clips)}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">${escapeHtml(t.kpiAccents)}</div>
+      <div class="kpi-value sm-text">US ${escapeHtml(acc.US || 0)} · UK ${escapeHtml(acc.UK || 0)} · IN ${escapeHtml(acc.IN || 0)}<br>MX ${escapeHtml(acc.MX || 0)} · CN ${escapeHtml(acc.CN || 0)} · Other ${escapeHtml(acc.Other || 0)}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">${escapeHtml(t.kpiNb)}</div>
+      <div class="kpi-value${stats.narrowband_clips > 0 ? " warn" : ""}">${escapeHtml(stats.narrowband_clips)}</div>
+    </div>
+  `;
+
+  const container = $("admin-sessions");
+  container.innerHTML = "";
+  if (!sessions.length) {
+    const empty = document.createElement("div");
+    empty.className = "kpi-card";
+    empty.style.textAlign = "center";
+    empty.style.padding = "32px";
+    empty.textContent = t.admEmpty;
+    container.appendChild(empty);
+    return;
+  }
+
+  sessions.forEach((s) => {
+    const clipEntries = Object.entries(s.clips || {}).sort((a, b) => a[0].localeCompare(b[0]));
+    const activeCount = clipEntries.filter(([, c]) => !c.excluded).length;
+    const hasNb = clipEntries.some(([, c]) => !c.excluded && c.qc && c.qc.narrowband_suspected);
+    const hasBt = Boolean(s.client && s.client.bluetooth_suspected);
+    const accentOther = s.speaker && s.speaker.accent_other ? ` (${s.speaker.accent_other})` : "";
+    const isExpanded = expandedSessions.has(s.session_id);
+
+    const card = document.createElement("div");
+    card.className = "session-card";
+
+    const head = document.createElement("div");
+    head.className = "session-head";
+
+    const left = document.createElement("div");
+    const badges = [];
+    if (!s.completed_at) badges.push(`<span class="badge-incomplete">${escapeHtml(t.admIncomplete)}</span>`);
+    else if (hasNb) badges.push(`<span class="badge-warn">${escapeHtml(t.admBandWarn)}</span>`);
+    else badges.push(`<span class="badge-ok">${escapeHtml(t.admBandOk)}</span>`);
+    if (hasBt) badges.push(`<span class="badge-warn">${escapeHtml(t.admBtWarn)}</span>`);
+
+    left.innerHTML = `
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span class="session-folder">${escapeHtml(s.folder_name)}${escapeHtml(accentOther)}</span>
+        ${badges.join(" ")}
+      </div>
+      <div class="session-sub">${escapeHtml(
+        t.admMicInfo(
+          s.client && s.client.mic_label,
+          s.client && s.client.browser_sample_rate,
+          activeCount,
+          clipEntries.length
+        )
+      )}</div>
+    `;
+
+    const right = document.createElement("div");
+    right.className = "admin-toolbar";
+
+    const btnToggle = document.createElement("button");
+    btnToggle.type = "button";
+    btnToggle.className = "btn-outline admin-btn";
+    btnToggle.textContent = t.admClipsBtn(clipEntries.length);
+    btnToggle.onclick = () => {
+      if (expandedSessions.has(s.session_id)) expandedSessions.delete(s.session_id);
+      else expandedSessions.add(s.session_id);
+      renderDashboard();
+    };
+
+    const btnZip = document.createElement("button");
+    btnZip.type = "button";
+    btnZip.className = "btn-tint admin-btn";
+    btnZip.textContent = t.admExportOne;
+    btnZip.onclick = () =>
+      downloadAuthenticatedFile(
+        `/api/admin/export.zip?all=1&session_id=${encodeURIComponent(s.session_id)}`,
+        `${s.folder_name}.zip`
+      );
+
+    const btnDel = document.createElement("button");
+    btnDel.type = "button";
+    btnDel.className = "btn-outline admin-btn";
+    btnDel.style.color = "#e11d48";
+    btnDel.textContent = t.admDelSess;
+    btnDel.onclick = () => deleteSession(s.session_id);
+
+    right.append(btnToggle, btnZip, btnDel);
+    head.append(left, right);
+    card.appendChild(head);
+
+    if (isExpanded) {
+      const wrap = document.createElement("div");
+      wrap.className = "clip-table-wrap";
+      const table = document.createElement("table");
+      table.className = "clip-table";
+      table.innerHTML = `
+        <thead>
+          <tr>
+            <th>${escapeHtml(t.thId)}</th>
+            <th>${escapeHtml(t.thText)}</th>
+            <th>${escapeHtml(t.thCat)}</th>
+            <th>${escapeHtml(t.thMetrics)}</th>
+            <th>${escapeHtml(t.thHf)}</th>
+            <th>${escapeHtml(t.thPlay)}</th>
+            <th>${escapeHtml(t.thAction)}</th>
+          </tr>
+        </thead>
+      `;
+      const tbody = document.createElement("tbody");
+      clipEntries.forEach(([clipId, c]) => {
+        const tr = document.createElement("tr");
+        if (c.excluded) tr.className = "excluded";
+        const qc = c.qc || {};
+        const warnings = Array.isArray(qc.warnings) && qc.warnings.length ? ` [${qc.warnings.join(",")}]` : "";
+        const key = `${s.session_id}:${clipId}`;
+        const isPlaying = activeAudioKey === key;
+
+        tr.innerHTML = `
+          <td class="mono">${escapeHtml(clipId)}</td>
+          <td class="phrase-cell" style="font-weight:600;">${escapeHtml(c.text)}</td>
+          <td class="mono">${escapeHtml(c.category)}</td>
+          <td class="mono">${escapeHtml(qc.duration_sec ?? "-")}s · ${escapeHtml(qc.snr_db ?? "-")} dB${escapeHtml(warnings)}</td>
+          <td class="mono" style="${qc.narrowband_suspected ? "color:#b45309;font-weight:700;" : ""}">${escapeHtml(qc.hf_4_8khz_ratio ?? "-")}</td>
+          <td></td>
+          <td></td>
+        `;
+
+        const playBtn = document.createElement("button");
+        playBtn.type = "button";
+        playBtn.className = isPlaying ? "btn-primary admin-btn" : "btn-tint admin-btn";
+        playBtn.style.padding = "4px 10px";
+        playBtn.textContent = isPlaying ? "■" : "▶";
+        playBtn.onclick = () => toggleClipPlayback(s.session_id, clipId);
+        tr.children[5].appendChild(playBtn);
+
+        const exBtn = document.createElement("button");
+        exBtn.type = "button";
+        exBtn.className = "btn-outline admin-btn";
+        exBtn.style.padding = "4px 10px";
+        exBtn.textContent = c.excluded ? t.admRestore : t.admExclude;
+        exBtn.onclick = () => toggleExcludeClip(s.session_id, clipId, !c.excluded);
+        tr.children[6].appendChild(exBtn);
+
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      wrap.appendChild(table);
+      card.appendChild(wrap);
+    }
+
+    container.appendChild(card);
+  });
+}
+
+function applyI18n() {
+  const t = I18N[lang];
+  document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+  $("lang-btn-en").classList.toggle("active", lang === "en");
+  $("lang-btn-zh").classList.toggle("active", lang === "zh");
+
+  $("adm-login-title").textContent = t.admLoginTitle;
+  $("inp-admin-pwd").placeholder = t.admPwdPh;
+  $("btn-adm-unlock").textContent = t.admUnlock;
+  $("lnk-login-back").textContent = t.admBack;
+  $("lnk-adm-back").textContent = t.admBack;
+  $("adm-title").textContent = t.admTitle;
+  $("btn-adm-refresh").textContent = t.admRefresh;
+  $("btn-adm-csv").textContent = t.admCsv;
+  $("btn-adm-zip").textContent = t.admZip;
+  $("btn-adm-zip-all").textContent = t.admZipAll;
+  $("btn-adm-lock").textContent = t.admLock;
+
+  if (dashboardData) renderDashboard();
+}
+
+function init() {
+  $("lang-btn-en").onclick = () => {
+    lang = "en";
+    applyI18n();
+  };
+  $("lang-btn-zh").onclick = () => {
+    lang = "zh";
+    applyI18n();
+  };
+
+  $("admin-login-form").onsubmit = async (evt) => {
+    evt.preventDefault();
+    const pwd = $("inp-admin-pwd").value;
+    if (!pwd) return;
+    adminToken = pwd;
+    $("adm-login-err").classList.add("hidden");
+    try {
+      const ok = await loadDashboard();
+      if (ok) {
+        sessionStorage.setItem(SESSION_STORAGE_KEY, adminToken);
+      }
+    } catch (_) {
+      lockDashboard(true, I18N[lang].admNetErr);
+    }
+  };
+
+  $("btn-adm-refresh").onclick = () => {
+    loadDashboard().catch(() => {});
+  };
+  $("btn-adm-csv").onclick = () => downloadAuthenticatedFile("/api/admin/manifest.csv?all=1", "manifest.csv");
+  $("btn-adm-zip").onclick = () => downloadAuthenticatedFile("/api/admin/export.zip", "ok_bdx_completed.zip");
+  $("btn-adm-zip-all").onclick = () => downloadAuthenticatedFile("/api/admin/export.zip?all=1", "ok_bdx_all.zip");
+  $("btn-adm-lock").onclick = () => lockDashboard(false);
+
+  applyI18n();
+  if (adminToken) {
+    loadDashboard().catch(() => lockDashboard(false));
+  }
+}
+
+init();
