@@ -680,11 +680,11 @@ body {
 @keyframes micReadyPop {
   0% {
     transform: scale(0.88);
-    box-shadow: 0 0 0 0 rgba(0, 47, 167, 0.45);
+    box-shadow: 0 0 0 0 rgba(0, 47, 167, 0.55);
   }
   55% {
-    transform: scale(1.08);
-    box-shadow: 0 0 0 12px rgba(0, 47, 167, 0);
+    transform: scale(1.09);
+    box-shadow: 0 0 0 15px rgba(0, 47, 167, 0);
   }
   100% {
     transform: scale(1);
@@ -693,7 +693,7 @@ body {
 }
 
 .mic-ready-pop {
-  animation: micReadyPop 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: micReadyPop 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .prompt-text {

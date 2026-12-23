@@ -1172,7 +1172,8 @@ function renderRecorderCard() {
 
   $("prog-step").textContent = `${prompt.id} / ${total}`;
 
-  if (lastRenderedIdx !== currentIdx) {
+  const isNewCard = lastRenderedIdx !== currentIdx;
+  if (isNewCard) {
     lastRenderedIdx = currentIdx;
     const stage = $("prompt-stage");
     stage.classList.remove("card-step-anim");
@@ -1204,8 +1205,16 @@ function renderRecorderCard() {
     if (prompt.cue_kind === "repeat") {
       cuePill.className = "cue-repeat";
     } else if (prompt.cue_kind === "contrast") {
+      if (isNewCard && isCueSpotlightActive) {
+        cuePill.className = "cue-contrast";
+        void cuePill.offsetWidth;
+      }
       cuePill.className = `cue-contrast${isCueSpotlightActive ? " cue-blink-contrast" : ""}`;
     } else {
+      if (isNewCard && isCueSpotlightActive) {
+        cuePill.className = "cue-tone";
+        void cuePill.offsetWidth;
+      }
       cuePill.className = `cue-tone${isCueSpotlightActive ? " cue-blink-tone" : ""}`;
     }
     cuePill.classList.remove("hidden");

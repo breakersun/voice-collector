@@ -103,6 +103,8 @@ def create_app(
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         response.headers.setdefault("Permissions-Policy", "microphone=(self)")
         response.headers.setdefault("Content-Security-Policy", CSP_POLICY)
+        if request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache"
         if request.headers.get("x-forwarded-proto") == "https" or os.getenv("K_SERVICE"):
             response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         return response
