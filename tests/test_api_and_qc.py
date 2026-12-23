@@ -481,3 +481,52 @@ def test_admin_auth_exclude_delete_and_zip_export(test_client):
     del_res = client.delete(f"/api/admin/sessions/{sid}", headers=adm_headers)
     assert del_res.status_code == 200
     assert client.get("/api/admin/sessions", headers=adm_headers).json()["stats"]["total_sessions"] == 0
+
+
+def test_admin_bulk_delete_sessions(test_client):
+    client, data_dir = test_client
+    adm_headers = {"Authorization": "Bearer test-admin-secret"}
+
+    created = []
+    for name in ("Empty1", "Partial2", "Keep3"):
+        r = client.post(
+            "/api/sessions",
+            json={"accent": "US", "gender": "M", "speaker_name": name, "consent": True},
+        )
+        assert r.status_code == 201
+        created.append(r.json())
+
+    # Upload 1 clip to Partial2 and Keep3
+    wav48 = make_wav_bytes(synthesize_speech_like(48000, 1.5), 48000)
+    for item in created[1:]:
+        assert (
+            client.put(
+                f"/api/sessions/{item['session_id']}/clips/01",
+                content=wav48,
+                headers={"Authorization": f"Bearer {item['upload_token']}"},
+            ).status_code
+            == 200
+        )
+
+    # Empty list -> 400
+    assert client.post("/api/admin/sessions/bulk-delete", json={"session_ids": []}, headers=adm_headers).status_code == 400
+
+    # Bulk delete first two + one non-existent ID
+    res = client.post(
+        "/api/admin/sessions/bulk-delete",
+        json={"session_ids": [created[0]["session_id"], created[1]["session_id"], "not-a-valid-id"]},
+        headers=adm_headers,
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["deleted_count"] == 2
+    assert set(body["deleted"]) == {created[0]["session_id"], created[1]["session_id"]}
+    assert "not-a-valid-id" in body["not_found"]
+    assert not (data_dir / created[0]["folder_name"]).exists()
+    assert not (data_dir / created[1]["folder_name"]).exists()
+    assert (data_dir / created[2]["folder_name"]).exists()
+
+    remaining = client.get("/api/admin/sessions", headers=adm_headers).json()["sessions"]
+    assert len(remaining) == 1
+    assert remaining[0]["session_id"] == created[2]["session_id"]
+

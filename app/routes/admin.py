@@ -18,6 +18,10 @@ class PatchClipRequest(BaseModel):
     excluded: bool
 
 
+class BulkDeleteSessionsRequest(BaseModel):
+    session_ids: list[str]
+
+
 def _admin_client_ip(request: Request) -> str:
     hops = request.app.state.settings.trusted_proxy_hops
     return extract_client_ip(
@@ -173,6 +177,45 @@ async def delete_admin_session(session_id: str, request: Request) -> dict[str, A
     if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
     return {"status": "deleted", "session_id": session_id}
+
+
+@router.post("/sessions/bulk-delete", dependencies=[Depends(require_admin_auth)])
+async def bulk_delete_admin_sessions(
+    payload: BulkDeleteSessionsRequest,
+    request: Request,
+) -> dict[str, Any]:
+    unique_ids: list[str] = []
+    seen: set[str] = set()
+    for raw_id in payload.session_ids:
+        sid = str(raw_id).strip()
+        if sid and sid not in seen:
+            seen.add(sid)
+            unique_ids.append(sid)
+
+    if not unique_ids:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No session IDs provided.")
+    if len(unique_ids) > 200:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Maximum 200 sessions per bulk delete.")
+
+    storage = request.app.state.storage
+    sem = asyncio.Semaphore(8)
+
+    async def _delete_one(sid: str) -> tuple[str, bool]:
+        if not is_valid_session_id(sid):
+            return sid, False
+        async with sem:
+            ok = await storage.delete_session(sid)
+            return sid, ok
+
+    results = await asyncio.gather(*(_delete_one(sid) for sid in unique_ids))
+    deleted = [sid for sid, ok in results if ok]
+    not_found = [sid for sid, ok in results if not ok]
+    return {
+        "status": "ok",
+        "deleted": deleted,
+        "not_found": not_found,
+        "deleted_count": len(deleted),
+    }
 
 
 @router.get("/manifest.csv", dependencies=[Depends(require_admin_auth)])

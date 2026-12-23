@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>OK, BDX — Admin</title>
-  <link rel="stylesheet" href="/static/css/styles.css?v=20261223-4" />
+  <link rel="stylesheet" href="/static/css/styles.css?v=20261223-5" />
 </head>
 <body>
   <div class="admin-page">
@@ -51,12 +51,59 @@
         </div>
 
         <div id="admin-kpis" class="kpi-grid"></div>
+
+        <!-- Filter & Bulk Cleanup Bar -->
+        <div id="admin-filter-bar" class="admin-filter-card">
+          <div class="filter-row">
+            <div class="filter-group">
+              <span id="lbl-filter-status" class="filter-label"></span>
+              <div class="filter-pills">
+                <button type="button" id="flt-status-all" class="filter-pill active"></button>
+                <button type="button" id="flt-status-incomplete" class="filter-pill"></button>
+                <button type="button" id="flt-status-completed" class="filter-pill"></button>
+              </div>
+            </div>
+
+            <div class="filter-group">
+              <label id="lbl-filter-clips" for="sel-filter-clips" class="filter-label"></label>
+              <select id="sel-filter-clips" class="filter-select"></select>
+              <input id="inp-filter-clips-max" type="number" min="0" max="99" value="5" class="filter-num-input hidden" aria-label="Max clips" />
+              <button type="button" id="btn-filter-reset" class="btn-outline admin-btn-xs hidden"></button>
+            </div>
+          </div>
+
+          <div class="bulk-row">
+            <label class="bulk-select-all">
+              <input id="chk-select-all" type="checkbox" />
+              <span id="lbl-select-all"></span>
+            </label>
+            <div class="bulk-right">
+              <span id="lbl-filter-summary" class="filter-summary"></span>
+              <button type="button" id="btn-adm-bulk-del" class="btn-danger admin-btn" disabled></button>
+            </div>
+          </div>
+        </div>
+
         <div id="admin-sessions" class="session-list"></div>
       </section>
 
     </div>
   </div>
 
-  <script type="module" src="/static/js/admin.js?v=20261223-4"></script>
+  <!-- Bulk Delete Confirmation Modal -->
+  <div id="bulk-delete-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div>
+        <h3 id="bulk-modal-title" class="modal-title"></h3>
+        <p id="bulk-modal-desc" class="modal-desc"></p>
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="btn-bulk-cancel" class="btn-tint btn-modal"></button>
+        <button type="button" id="btn-bulk-confirm" class="btn-danger btn-modal"></button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/static/js/admin.js?v=20261223-5"></script>
 </body>
 </html>

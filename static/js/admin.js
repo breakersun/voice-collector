@@ -5,6 +5,12 @@ let lang = detectInitialLang();
 let adminToken = sessionStorage.getItem(SESSION_STORAGE_KEY) || "";
 let dashboardData = null;
 const expandedSessions = new Set();
+const selectedSessions = new Set();
+
+let filterStatus = "all"; // "all" | "incomplete" | "completed"
+let filterClips = "any"; // "any" | "0" | "le5" | "lt20" | "eq20" | "custom"
+let filterClipsMax = 5;
+let isBulkDeleting = false;
 
 let activeAudio = null;
 let activeAudioUrl = null;
@@ -43,6 +49,42 @@ async function adminFetch(url, options = {}) {
   return await fetch(url, { ...options, headers });
 }
 
+function pruneSelection() {
+  if (!dashboardData) {
+    selectedSessions.clear();
+    return;
+  }
+  const validIds = new Set((dashboardData.sessions || []).map((s) => s.session_id));
+  for (const sid of Array.from(selectedSessions)) {
+    if (!validIds.has(sid)) selectedSessions.delete(sid);
+  }
+}
+
+function getFilteredSessions() {
+  if (!dashboardData) return [];
+  const all = dashboardData.sessions || [];
+  return all.filter((s) => {
+    const isCompleted = Boolean(s.completed_at);
+    if (filterStatus === "incomplete" && isCompleted) return false;
+    if (filterStatus === "completed" && !isCompleted) return false;
+
+    const clipCount = Object.keys(s.clips || {}).length;
+    if (filterClips === "0" && clipCount !== 0) return false;
+    if (filterClips === "le5" && clipCount > 5) return false;
+    if (filterClips === "lt20" && clipCount >= 20) return false;
+    if (filterClips === "eq20" && clipCount !== 20) return false;
+    if (filterClips === "custom") {
+      const cap = Number.isFinite(filterClipsMax) ? Math.max(0, filterClipsMax) : 0;
+      if (clipCount > cap) return false;
+    }
+    return true;
+  });
+}
+
+function getSelectedVisibleSessions() {
+  return getFilteredSessions().filter((s) => selectedSessions.has(s.session_id));
+}
+
 async function loadDashboard() {
   const resp = await adminFetch("/api/admin/sessions");
   if (resp.status === 401 || resp.status === 429) {
@@ -51,6 +93,7 @@ async function loadDashboard() {
   }
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   dashboardData = await resp.json();
+  pruneSelection();
   $("admin-login-gate").classList.add("hidden");
   $("admin-content").classList.remove("hidden");
   renderDashboard();
@@ -59,8 +102,10 @@ async function loadDashboard() {
 
 function lockDashboard(showErr = false, customMsg = "") {
   stopAudio();
+  closeBulkDeleteModal();
   adminToken = "";
   dashboardData = null;
+  selectedSessions.clear();
   sessionStorage.removeItem(SESSION_STORAGE_KEY);
   $("admin-content").classList.add("hidden");
   $("admin-login-gate").classList.remove("hidden");
@@ -162,15 +207,141 @@ async function deleteSession(sessionId) {
     }
     if (resp.ok) {
       expandedSessions.delete(sessionId);
+      selectedSessions.delete(sessionId);
       await loadDashboard();
     }
   } catch (_) {}
 }
 
+function openBulkDeleteModal() {
+  if (isBulkDeleting) return;
+  const targets = getSelectedVisibleSessions();
+  if (!targets.length) return;
+  const t = I18N[lang];
+  const totalWavCount = targets.reduce((acc, s) => acc + Object.keys(s.clips || {}).length, 0);
+  $("bulk-modal-title").textContent = t.admBulkTitle;
+  $("bulk-modal-desc").textContent = t.admBulkDesc(targets.length, totalWavCount);
+  $("btn-bulk-cancel").textContent = t.admBulkCancel;
+  $("btn-bulk-confirm").textContent = t.admBulkConfirm(targets.length);
+  $("btn-bulk-confirm").disabled = false;
+  $("bulk-delete-modal").classList.remove("hidden");
+}
+
+function closeBulkDeleteModal() {
+  const modal = $("bulk-delete-modal");
+  if (modal) modal.classList.add("hidden");
+}
+
+async function confirmBulkDelete() {
+  if (isBulkDeleting) return;
+  const targets = getSelectedVisibleSessions();
+  if (!targets.length) {
+    closeBulkDeleteModal();
+    return;
+  }
+
+  isBulkDeleting = true;
+  stopAudio();
+  const confirmBtn = $("btn-bulk-confirm");
+  const bulkBtn = $("btn-adm-bulk-del");
+  confirmBtn.disabled = true;
+  confirmBtn.textContent = I18N[lang].admBulkDeleting;
+  bulkBtn.disabled = true;
+
+  try {
+    const ids = targets.map((s) => s.session_id);
+    const resp = await adminFetch("/api/admin/sessions/bulk-delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session_ids: ids }),
+    });
+    if (resp.status === 401) {
+      closeBulkDeleteModal();
+      lockDashboard(true);
+      return;
+    }
+    if (resp.ok) {
+      ids.forEach((sid) => {
+        expandedSessions.delete(sid);
+        selectedSessions.delete(sid);
+      });
+      closeBulkDeleteModal();
+      await loadDashboard();
+    }
+  } catch (_) {
+    closeBulkDeleteModal();
+  } finally {
+    isBulkDeleting = false;
+    renderDashboard();
+  }
+}
+
+function renderFilterSelectOptions() {
+  const t = I18N[lang];
+  const sel = $("sel-filter-clips");
+  if (!sel) return;
+  const opts = [
+    { val: "any", label: t.admClipAny },
+    { val: "0", label: t.admClipZero },
+    { val: "le5", label: t.admClipLe5 },
+    { val: "lt20", label: t.admClipLt20 },
+    { val: "eq20", label: t.admClipEq20 },
+    { val: "custom", label: t.admClipCustom },
+  ];
+  sel.innerHTML = "";
+  opts.forEach((o) => {
+    const opt = document.createElement("option");
+    opt.value = o.val;
+    opt.textContent = o.label;
+    sel.appendChild(opt);
+  });
+  sel.value = filterClips;
+}
+
+function renderFilterBar(allSessions, filteredSessions) {
+  const t = I18N[lang];
+  const total = allSessions.length;
+  const completedCount = allSessions.filter((s) => Boolean(s.completed_at)).length;
+  const incompleteCount = total - completedCount;
+
+  $("lbl-filter-status").textContent = t.admFilterStatus;
+  $("flt-status-all").textContent = t.admFilterAll(total);
+  $("flt-status-incomplete").textContent = t.admFilterIncomplete(incompleteCount);
+  $("flt-status-completed").textContent = t.admFilterCompleted(completedCount);
+
+  $("flt-status-all").classList.toggle("active", filterStatus === "all");
+  $("flt-status-incomplete").classList.toggle("active", filterStatus === "incomplete");
+  $("flt-status-completed").classList.toggle("active", filterStatus === "completed");
+
+  $("lbl-filter-clips").textContent = t.admFilterClips;
+  $("sel-filter-clips").value = filterClips;
+  $("inp-filter-clips-max").classList.toggle("hidden", filterClips !== "custom");
+
+  const hasActiveFilter = filterStatus !== "all" || filterClips !== "any";
+  const resetBtn = $("btn-filter-reset");
+  resetBtn.textContent = t.admFilterReset;
+  resetBtn.classList.toggle("hidden", !hasActiveFilter);
+
+  const selectedVisible = filteredSessions.filter((s) => selectedSessions.has(s.session_id));
+  const selCount = selectedVisible.length;
+
+  const chkAll = $("chk-select-all");
+  chkAll.disabled = filteredSessions.length === 0;
+  chkAll.checked = filteredSessions.length > 0 && selCount === filteredSessions.length;
+  chkAll.indeterminate = selCount > 0 && selCount < filteredSessions.length;
+
+  $("lbl-select-all").textContent = t.admSelectAll(filteredSessions.length);
+  $("lbl-filter-summary").textContent = t.admShowing(filteredSessions.length, total, selCount);
+
+  const bulkBtn = $("btn-adm-bulk-del");
+  bulkBtn.disabled = selCount === 0 || isBulkDeleting;
+  bulkBtn.textContent = isBulkDeleting ? t.admBulkDeleting : t.admBulkDelBtn(selCount);
+}
+
 function renderDashboard() {
   if (!dashboardData) return;
   const t = I18N[lang];
-  const { stats, sessions } = dashboardData;
+  const { stats, sessions: allSessions } = dashboardData;
   const acc = stats.accents || {};
 
   $("admin-kpis").innerHTML = `
@@ -192,9 +363,12 @@ function renderDashboard() {
     </div>
   `;
 
+  const filteredSessions = getFilteredSessions();
+  renderFilterBar(allSessions, filteredSessions);
+
   const container = $("admin-sessions");
   container.innerHTML = "";
-  if (!sessions.length) {
+  if (!allSessions.length) {
     const empty = document.createElement("div");
     empty.className = "kpi-card";
     empty.style.textAlign = "center";
@@ -204,19 +378,44 @@ function renderDashboard() {
     return;
   }
 
-  sessions.forEach((s) => {
+  if (!filteredSessions.length) {
+    const empty = document.createElement("div");
+    empty.className = "kpi-card";
+    empty.style.textAlign = "center";
+    empty.style.padding = "28px";
+    empty.textContent = t.admNoMatch;
+    container.appendChild(empty);
+    return;
+  }
+
+  filteredSessions.forEach((s) => {
     const clipEntries = Object.entries(s.clips || {}).sort((a, b) => a[0].localeCompare(b[0]));
     const activeCount = clipEntries.filter(([, c]) => !c.excluded).length;
     const hasNb = clipEntries.some(([, c]) => !c.excluded && c.qc && c.qc.narrowband_suspected);
     const hasBt = Boolean(s.client && s.client.bluetooth_suspected);
     const accentOther = s.speaker && s.speaker.accent_other ? ` (${s.speaker.accent_other})` : "";
     const isExpanded = expandedSessions.has(s.session_id);
+    const isSelected = selectedSessions.has(s.session_id);
 
     const card = document.createElement("div");
-    card.className = "session-card";
+    card.className = `session-card${isSelected ? " selected" : ""}`;
 
     const head = document.createElement("div");
     head.className = "session-head";
+
+    const leftWrap = document.createElement("div");
+    leftWrap.className = "session-left-wrap";
+
+    const chk = document.createElement("input");
+    chk.type = "checkbox";
+    chk.className = "session-select-chk";
+    chk.checked = isSelected;
+    chk.setAttribute("aria-label", s.folder_name || s.session_id);
+    chk.onchange = () => {
+      if (chk.checked) selectedSessions.add(s.session_id);
+      else selectedSessions.delete(s.session_id);
+      renderDashboard();
+    };
 
     const left = document.createElement("div");
     const badges = [];
@@ -239,6 +438,8 @@ function renderDashboard() {
         )
       )}</div>
     `;
+
+    leftWrap.append(chk, left);
 
     const right = document.createElement("div");
     right.className = "admin-toolbar";
@@ -271,7 +472,7 @@ function renderDashboard() {
     btnDel.onclick = () => deleteSession(s.session_id);
 
     right.append(btnToggle, btnZip, btnDel);
-    head.append(left, right);
+    head.append(leftWrap, right);
     card.appendChild(head);
 
     if (isExpanded) {
@@ -356,6 +557,7 @@ function applyI18n() {
   $("btn-adm-zip-all").textContent = t.admZipAll;
   $("btn-adm-lock").textContent = t.admLock;
 
+  renderFilterSelectOptions();
   if (dashboardData) renderDashboard();
 }
 
@@ -392,6 +594,55 @@ function init() {
   $("btn-adm-zip").onclick = () => downloadAuthenticatedFile("/api/admin/export.zip", "ok_bdx_completed.zip");
   $("btn-adm-zip-all").onclick = () => downloadAuthenticatedFile("/api/admin/export.zip?all=1", "ok_bdx_all.zip");
   $("btn-adm-lock").onclick = () => lockDashboard(false);
+
+  $("flt-status-all").onclick = () => {
+    filterStatus = "all";
+    renderDashboard();
+  };
+  $("flt-status-incomplete").onclick = () => {
+    filterStatus = "incomplete";
+    renderDashboard();
+  };
+  $("flt-status-completed").onclick = () => {
+    filterStatus = "completed";
+    renderDashboard();
+  };
+
+  $("sel-filter-clips").onchange = (evt) => {
+    filterClips = evt.target.value;
+    renderDashboard();
+  };
+
+  $("inp-filter-clips-max").oninput = (evt) => {
+    const parsed = parseInt(evt.target.value, 10);
+    filterClipsMax = Number.isNaN(parsed) ? 0 : Math.max(0, parsed);
+    renderDashboard();
+  };
+
+  $("btn-filter-reset").onclick = () => {
+    filterStatus = "all";
+    filterClips = "any";
+    filterClipsMax = 5;
+    $("inp-filter-clips-max").value = "5";
+    renderDashboard();
+  };
+
+  $("chk-select-all").onchange = (evt) => {
+    const visible = getFilteredSessions();
+    if (evt.target.checked) {
+      visible.forEach((s) => selectedSessions.add(s.session_id));
+    } else {
+      visible.forEach((s) => selectedSessions.delete(s.session_id));
+    }
+    renderDashboard();
+  };
+
+  $("btn-adm-bulk-del").onclick = openBulkDeleteModal;
+  $("btn-bulk-cancel").onclick = closeBulkDeleteModal;
+  $("btn-bulk-confirm").onclick = confirmBulkDelete;
+  $("bulk-delete-modal").onclick = (evt) => {
+    if (evt.target === $("bulk-delete-modal") && !isBulkDeleting) closeBulkDeleteModal();
+  };
 
   applyI18n();
   if (adminToken) {
