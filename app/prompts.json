@@ -64,8 +64,8 @@
     "key": "07_ok_bdx",
     "category": "wake_only",
     "text": "OK, BDX",
-    "cue_en": "Take 7 · Slightly faster",
-    "cue_zh": "第 7 遍 · 稍快一点",
+    "cue_en": "Slightly faster",
+    "cue_zh": "稍快一点",
     "cue_kind": "tone",
     "default_included": true
   },
@@ -74,8 +74,8 @@
     "key": "08_ok_bdx",
     "category": "wake_only",
     "text": "OK, BDX",
-    "cue_en": "Take 8 · Slightly slower",
-    "cue_zh": "第 8 遍 · 稍慢一点",
+    "cue_en": "Slightly slower",
+    "cue_zh": "稍慢一点",
     "cue_kind": "tone",
     "default_included": true
   },
@@ -84,8 +84,8 @@
     "key": "09_ok_bdx",
     "category": "wake_only",
     "text": "OK, BDX",
-    "cue_en": "Take 9 · Softer voice",
-    "cue_zh": "第 9 遍 · 轻声一点",
+    "cue_en": "Softer voice",
+    "cue_zh": "轻声一点",
     "cue_kind": "tone",
     "default_included": true
   },
@@ -94,8 +94,8 @@
     "key": "10_ok_bdx",
     "category": "wake_only",
     "text": "OK, BDX",
-    "cue_en": "Take 10 · Louder voice",
-    "cue_zh": "第 10 遍 · 响亮一点",
+    "cue_en": "Louder voice",
+    "cue_zh": "响亮一点",
     "cue_kind": "tone",
     "default_included": true
   },

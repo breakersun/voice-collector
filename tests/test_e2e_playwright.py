@@ -334,13 +334,18 @@ def test_mobile_ui_i18n_webview_wav_encoder_and_full_flow(live_server, tmp_path:
               }
             }"""
         )
-        # Reload & resume -> lands directly on clip 15 / 15
+        # Reload & resume -> lands directly on clip 15 / 15 (has tone cue -> 2s blink spotlight first)
         page.reload(wait_until="networkidle")
         page.wait_for_selector("#resume-banner:not(.hidden)")
         assert "14/15" in page.locator("#resume-desc").inner_text()
         page.click("#btn-resume-go")
         page.wait_for_selector("#screen-recorder:not(.hidden)")
         assert page.locator("#prog-step").inner_text() == "15 / 15"
+        assert "cue-blink-tone" in (page.locator("#card-cue-pill").get_attribute("class") or "")
+        assert page.locator("#btn-main-mic").is_disabled()
+
+        # After 2.0s blink spotlight + ready chime, mic button enables & highlights
+        page.wait_for_selector("#btn-main-mic:not([disabled])", timeout=4000)
 
         # Record final clip 15 via real mic UI and click Submit
         page.click("#btn-main-mic")

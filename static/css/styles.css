@@ -637,6 +637,65 @@ body {
   box-shadow: 0 2px 8px rgba(217, 119, 6, 0.08);
 }
 
+@keyframes cueBlinkTone {
+  0%,
+  100% {
+    transform: scale(1);
+    background-color: #eef3ff;
+    color: #002fa7;
+    box-shadow: 0 0 0 0 rgba(0, 47, 167, 0);
+  }
+  50% {
+    transform: scale(1.08);
+    background-color: #002fa7;
+    color: #ffffff;
+    box-shadow: 0 0 0 8px rgba(0, 47, 167, 0.22);
+  }
+}
+
+.cue-blink-tone {
+  animation: cueBlinkTone 0.5s ease-in-out 4;
+}
+
+@keyframes cueBlinkContrast {
+  0%,
+  100% {
+    transform: scale(1);
+    background-color: #fef3c7;
+    color: #92400e;
+    box-shadow: 0 0 0 0 rgba(217, 119, 6, 0);
+  }
+  50% {
+    transform: scale(1.08);
+    background-color: #d97706;
+    color: #ffffff;
+    box-shadow: 0 0 0 8px rgba(217, 119, 6, 0.26);
+  }
+}
+
+.cue-blink-contrast {
+  animation: cueBlinkContrast 0.5s ease-in-out 4;
+}
+
+@keyframes micReadyPop {
+  0% {
+    transform: scale(0.88);
+    box-shadow: 0 0 0 0 rgba(0, 47, 167, 0.45);
+  }
+  55% {
+    transform: scale(1.08);
+    box-shadow: 0 0 0 12px rgba(0, 47, 167, 0);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(0, 47, 167, 0);
+  }
+}
+
+.mic-ready-pop {
+  animation: micReadyPop 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 .prompt-text {
   margin: 0;
   font-size: 30px;
@@ -876,8 +935,12 @@ body {
   transition: transform 0.12s ease;
 }
 
-.mic-btn:active {
+.mic-btn:active:not(:disabled) {
   transform: scale(0.95);
+}
+
+.mic-btn:disabled {
+  cursor: not-allowed;
 }
 
 .mic-ring {
@@ -885,7 +948,11 @@ body {
   inset: 0;
   border-radius: 999px;
   border: 3.5px solid var(--ikb);
-  transition: border-color 0.15s ease;
+  transition: border-color 0.18s ease;
+}
+
+.mic-ring.waiting {
+  border-color: #d8e1f0;
 }
 
 .mic-ring.recording {
@@ -898,7 +965,11 @@ body {
   height: 52px;
   border-radius: 999px;
   background: var(--ikb);
-  transition: all 0.15s ease;
+  transition: all 0.18s ease;
+}
+
+.mic-inner.waiting {
+  background: #cbd5e8;
 }
 
 .mic-inner.recording {

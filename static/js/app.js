@@ -63,6 +63,9 @@ let playbackRafId = null;
 
 let sfxAudioCtx = null;
 let nextHaloFailTimeout = null;
+let isCueSpotlightActive = false;
+let cueSpotlightTimeout = null;
+let triggerMicReadyPop = false;
 
 const audioEngine = new AudioCaptureEngine({
   onMonitorLevel: (level) => {
@@ -276,6 +279,8 @@ async function ensureClipAudioLoaded(clip) {
 
 // ==================== RECORDING FLOW ====================
 function onMainMicTap() {
+  unlockSfxAudio();
+  if (isCueSpotlightActive) return;
   if (cardUiState === "idle") {
     beginRecording();
   } else if (cardUiState === "recording") {
@@ -325,7 +330,25 @@ function playFeedbackSound(kind) {
   if (!ctx) return;
   const now = ctx.currentTime;
 
-  if (kind === "success") {
+  if (kind === "ready") {
+    const notes = [
+      { freq: 1174.66, start: 0.0, dur: 0.16, gain: 0.13, type: "sine" },
+      { freq: 2349.32, start: 0.0, dur: 0.11, gain: 0.035, type: "triangle" },
+    ];
+    notes.forEach((n) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = n.type;
+      osc.frequency.setValueAtTime(n.freq, now + n.start);
+      g.gain.setValueAtTime(0.0001, now + n.start);
+      g.gain.linearRampToValueAtTime(n.gain, now + n.start + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now + n.start);
+      osc.stop(now + n.start + n.dur + 0.02);
+    });
+  } else if (kind === "success") {
     const notes = [
       { freq: 880, start: 0.0, dur: 0.14, gain: 0.13, type: "sine" },
       { freq: 1318.5, start: 0.065, dur: 0.22, gain: 0.15, type: "sine" },
@@ -363,6 +386,32 @@ function playFeedbackSound(kind) {
       osc.stop(now + n.start + n.dur + 0.02);
     });
   }
+}
+
+function cancelCueSpotlight() {
+  clearTimeout(cueSpotlightTimeout);
+  cueSpotlightTimeout = null;
+  isCueSpotlightActive = false;
+  triggerMicReadyPop = false;
+}
+
+function startCueSpotlightIfNeeded() {
+  cancelCueSpotlight();
+  if (!currentSession || cardUiState !== "idle") return;
+  const prompt = appConfig.prompts[currentIdx];
+  if (!prompt || (prompt.cue_kind !== "tone" && prompt.cue_kind !== "contrast")) return;
+
+  isCueSpotlightActive = true;
+  const expectedIdx = currentIdx;
+  const expectedSession = currentSession;
+  cueSpotlightTimeout = setTimeout(() => {
+    cueSpotlightTimeout = null;
+    if (currentSession !== expectedSession || currentIdx !== expectedIdx || cardUiState !== "idle") return;
+    isCueSpotlightActive = false;
+    triggerMicReadyPop = true;
+    playFeedbackSound("ready");
+    renderRecorderCard();
+  }, 2000);
 }
 
 function syncNextHaloAnimation(state) {
@@ -722,6 +771,7 @@ async function jumpToCard(targetIdx) {
   const prompt = appConfig.prompts[currentIdx];
   const existing = currentSession.clips[prompt.id];
   cardUiState = existing ? "review" : "idle";
+  startCueSpotlightIfNeeded();
   renderRecorderCard();
 
   if (existing && !existing.wavBytes) {
@@ -792,6 +842,7 @@ function closeQuitModal() {
 async function confirmAbortSession() {
   closeQuitModal();
   stopAnyPlayback();
+  cancelCueSpotlight();
   syncNextHaloAnimation("none");
   clearInterval(recTimerInterval);
   clearTimeout(autoStopTimeout);
@@ -997,6 +1048,7 @@ async function resumeExistingSession() {
     $("screen-welcome").classList.add("hidden");
     $("screen-complete").classList.add("hidden");
     $("screen-recorder").classList.remove("hidden");
+    startCueSpotlightIfNeeded();
     renderRecorderCard();
   } catch (_) {
     audioEngine.teardown();
@@ -1027,6 +1079,7 @@ async function discardSavedSession() {
 async function completeSession() {
   if (!currentSession || isCompletingSession) return;
   stopAnyPlayback();
+  cancelCueSpotlight();
   isCompletingSession = true;
   transientStatusMsg = I18N[lang].savingMsg;
   transientStatusSaving = true;
@@ -1073,6 +1126,7 @@ function applyDefaultNameToInput(regenerate = false) {
 function resetForNextPerson() {
   stopAnyPlayback();
   stopConfetti($("confetti-canvas"));
+  cancelCueSpotlight();
   syncNextHaloAnimation("none");
   audioEngine.teardown();
   currentSession = null;
@@ -1147,9 +1201,13 @@ function renderRecorderCard() {
   const cuePill = $("card-cue-pill");
   if (cueText) {
     cuePill.textContent = cueText;
-    if (prompt.cue_kind === "repeat") cuePill.className = "cue-repeat";
-    else if (prompt.cue_kind === "contrast") cuePill.className = "cue-contrast";
-    else cuePill.className = "cue-tone";
+    if (prompt.cue_kind === "repeat") {
+      cuePill.className = "cue-repeat";
+    } else if (prompt.cue_kind === "contrast") {
+      cuePill.className = `cue-contrast${isCueSpotlightActive ? " cue-blink-contrast" : ""}`;
+    } else {
+      cuePill.className = `cue-tone${isCueSpotlightActive ? " cue-blink-tone" : ""}`;
+    }
     cuePill.classList.remove("hidden");
   } else {
     cuePill.classList.add("hidden");
@@ -1194,16 +1252,37 @@ function renderRecorderCard() {
 
   const recordWrap = $("center-record-wrap");
   const reviewWrap = $("center-review-wrap");
+  const micBtn = $("btn-main-mic");
   const outerRing = $("mic-outer-ring");
   const innerShape = $("mic-inner-shape");
 
   if (cardUiState === "idle" || cardUiState === "recording" || cardUiState === "postroll" || cardUiState === "uploading") {
     recordWrap.classList.remove("hidden");
     reviewWrap.classList.add("hidden");
+    micBtn.classList.remove("mic-ready-pop");
+
     const isRec = cardUiState === "recording" || cardUiState === "postroll";
-    outerRing.className = `mic-ring${isRec ? " recording rec-pulse" : ""}`;
-    innerShape.className = `mic-inner${isRec ? " recording" : ""}`;
-    $("btn-main-mic").disabled = cardUiState === "postroll" || cardUiState === "uploading";
+    const isWaitingCue = cardUiState === "idle" && isCueSpotlightActive;
+    const isBusy = cardUiState === "postroll" || cardUiState === "uploading";
+
+    if (isWaitingCue || isBusy) {
+      outerRing.className = "mic-ring waiting";
+      innerShape.className = "mic-inner waiting";
+      micBtn.disabled = true;
+    } else if (isRec) {
+      outerRing.className = "mic-ring recording rec-pulse";
+      innerShape.className = "mic-inner recording";
+      micBtn.disabled = false;
+    } else {
+      outerRing.className = "mic-ring";
+      innerShape.className = "mic-inner";
+      micBtn.disabled = false;
+      if (triggerMicReadyPop) {
+        triggerMicReadyPop = false;
+        void micBtn.offsetWidth;
+        micBtn.classList.add("mic-ready-pop");
+      }
+    }
     if (cardUiState === "idle") $("timer-readout").textContent = "0:00.0";
   } else {
     recordWrap.classList.add("hidden");
