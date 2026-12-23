@@ -16,14 +16,26 @@ const SVG_PLAY = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentC
 const SVG_STOP = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>';
 const SVG_TRASH = '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>';
 const SVG_REDO = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>';
-const SVG_NEXT = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>';
-const SVG_CHECK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+const SVG_NEXT = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>';
+const SVG_CHECK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+
+const RAND_ADJS = ["Sunny", "Blue", "Mint", "Sky", "Coral", "Star", "Warm", "Jade", "Sage", "Cloud", "Swift", "Echo"];
+const RAND_NOUNS = ["Fox", "Jay", "Bear", "Owl", "Cat", "Duck", "Bee", "Wolf", "Seal", "Deer", "Hawk", "Lynx"];
+
+function generateRandomNickname() {
+  const a = RAND_ADJS[Math.floor(Math.random() * RAND_ADJS.length)];
+  const n = RAND_NOUNS[Math.floor(Math.random() * RAND_NOUNS.length)];
+  const num = 10 + Math.floor(Math.random() * 90);
+  return `${a}${n}${num}`;
+}
 
 // ==================== STATE ====================
 let lang = detectInitialLang();
 let appConfig = { prompts: [], access_code_required: false, max_clip_sec: 6.0, mode: "default" };
 let selectedAccent = "US";
 let selectedGender = "M";
+let defaultRandomName = generateRandomNickname();
+let isUsingDefaultName = true;
 
 let currentSession = null;
 let currentIdx = 0;
@@ -48,6 +60,9 @@ let activePlaybackAudio = null;
 let activePlaybackUrl = null;
 let playbackProgress = -1;
 let playbackRafId = null;
+
+let sfxAudioCtx = null;
+let nextHaloFailTimeout = null;
 
 const audioEngine = new AudioCaptureEngine({
   onMonitorLevel: (level) => {
@@ -292,8 +307,98 @@ function beginRecording() {
   }, Math.round(maxSec * 1000));
 }
 
+// ==================== FEEDBACK SFX & NEXT-HALO ANIMATION ====================
+function unlockSfxAudio() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!sfxAudioCtx) sfxAudioCtx = new AC();
+    if (sfxAudioCtx.state === "suspended") sfxAudioCtx.resume().catch(() => {});
+    return sfxAudioCtx;
+  } catch (_) {
+    return null;
+  }
+}
+
+function playFeedbackSound(kind) {
+  const ctx = unlockSfxAudio();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+
+  if (kind === "success") {
+    const notes = [
+      { freq: 880, start: 0.0, dur: 0.14, gain: 0.13, type: "sine" },
+      { freq: 1318.5, start: 0.065, dur: 0.22, gain: 0.15, type: "sine" },
+      { freq: 1760, start: 0.065, dur: 0.16, gain: 0.04, type: "triangle" },
+    ];
+    notes.forEach((n) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = n.type;
+      osc.frequency.setValueAtTime(n.freq, now + n.start);
+      g.gain.setValueAtTime(0.0001, now + n.start);
+      g.gain.linearRampToValueAtTime(n.gain, now + n.start + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now + n.start);
+      osc.stop(now + n.start + n.dur + 0.02);
+    });
+  } else {
+    const notes = [
+      { freq: 330, start: 0.0, dur: 0.11, gain: 0.14, type: "triangle" },
+      { freq: 246.94, start: 0.085, dur: 0.18, gain: 0.15, type: "triangle" },
+    ];
+    notes.forEach((n) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = n.type;
+      osc.frequency.setValueAtTime(n.freq, now + n.start);
+      g.gain.setValueAtTime(0.0001, now + n.start);
+      g.gain.linearRampToValueAtTime(n.gain, now + n.start + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + n.start + n.dur);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(now + n.start);
+      osc.stop(now + n.start + n.dur + 0.02);
+    });
+  }
+}
+
+function syncNextHaloAnimation(state) {
+  const svg = $("next-halo-svg");
+  const circle = $("next-halo-circle");
+  const btn = $("btn-next-card");
+  if (!svg || !circle || !btn) return;
+
+  clearTimeout(nextHaloFailTimeout);
+  circle.classList.remove("next-halo-uploading", "next-halo-fail");
+  btn.classList.remove("next-btn-pop");
+
+  if (state === "uploading") {
+    svg.classList.remove("hidden");
+    void circle.getBoundingClientRect();
+    circle.classList.add("next-halo-uploading");
+  } else if (state === "fail") {
+    svg.classList.remove("hidden");
+    void circle.getBoundingClientRect();
+    circle.classList.add("next-halo-fail");
+    nextHaloFailTimeout = setTimeout(() => {
+      svg.classList.add("hidden");
+      circle.classList.remove("next-halo-fail");
+    }, 660);
+  } else if (state === "success_pop") {
+    svg.classList.add("hidden");
+    void btn.offsetWidth;
+    btn.classList.add("next-btn-pop");
+  } else {
+    svg.classList.add("hidden");
+  }
+}
+
 function stopRecordingWithPostRoll() {
   if (cardUiState !== "recording") return;
+  unlockSfxAudio();
   clearInterval(recTimerInterval);
   clearTimeout(autoStopTimeout);
 
@@ -337,6 +442,8 @@ async function finalizeClipAndUpload() {
     transientStatusMsg = I18N[lang][qc.failKey] || I18N[lang].errNoisy;
     transientStatusSaving = false;
     renderRecorderCard();
+    syncNextHaloAnimation("fail");
+    playFeedbackSound("fail");
   }
 }
 
@@ -348,16 +455,26 @@ async function commitClipUpload(clipObj) {
   transientStatusMsg = I18N[lang].uploadingMsg;
   transientStatusSaving = true;
   renderRecorderCard();
+  syncNextHaloAnimation("uploading");
 
   if (uploadAbortController) {
     uploadAbortController.abort();
   }
   const controller = new AbortController();
   uploadAbortController = controller;
+  const uploadStartedAt = performance.now();
 
   try {
     const serverResult = await uploadClipToServer(sessionRef, clipObj, controller.signal);
     if (currentSession !== sessionRef) return;
+
+    // Ensure the Klein Blue progress halo completes a smooth visible sweep
+    const elapsed = performance.now() - uploadStartedAt;
+    if (elapsed < 380) {
+      await new Promise((r) => setTimeout(r, 380 - elapsed));
+    }
+    if (currentSession !== sessionRef) return;
+
     clipObj.qc = { ...clipObj.qc, ...serverResult.qc };
     sessionRef.clips[clipObj.clip_id] = clipObj;
     pendingUploadClip = null;
@@ -367,12 +484,16 @@ async function commitClipUpload(clipObj) {
     cardUiState = "review";
     saveSessionToLocalStorage();
     renderRecorderCard();
+    syncNextHaloAnimation("success_pop");
+    playFeedbackSound("success");
   } catch (err) {
     if (currentSession !== sessionRef || (err && err.name === "AbortError")) return;
     cardUiState = "upload_error";
     transientStatusMsg = I18N[lang].errNetwork;
     transientStatusSaving = false;
     renderRecorderCard();
+    syncNextHaloAnimation("fail");
+    playFeedbackSound("fail");
   } finally {
     if (uploadAbortController === controller) {
       uploadAbortController = null;
@@ -591,6 +712,7 @@ async function jumpToCard(targetIdx) {
   if (cardUiState === "recording" || cardUiState === "postroll" || cardUiState === "uploading" || isCompletingSession) return;
   if (targetIdx < 0 || targetIdx >= appConfig.prompts.length) return;
   stopAnyPlayback();
+  syncNextHaloAnimation("none");
   transientStatusMsg = "";
   transientStatusSaving = false;
   lastAttemptClip = null;
@@ -670,6 +792,7 @@ function closeQuitModal() {
 async function confirmAbortSession() {
   closeQuitModal();
   stopAnyPlayback();
+  syncNextHaloAnimation("none");
   clearInterval(recTimerInterval);
   clearTimeout(autoStopTimeout);
   clearTimeout(postRollTimeout);
@@ -723,6 +846,7 @@ async function startNewSession() {
     }
   }
   errEl.classList.add("hidden");
+  unlockSfxAudio();
 
   const startBtn = $("btn-start-session");
   startBtn.disabled = true;
@@ -730,12 +854,14 @@ async function startNewSession() {
 
   try {
     const micInfo = await audioEngine.init();
+    const typedName = ($("inp-name").value || "").trim();
+    const resolvedName = isUsingDefaultName || !typedName ? defaultRandomName : typedName;
 
     const body = {
       accent: selectedAccent,
       accent_other: selectedAccent === "Other" ? $("inp-accent-other").value.trim() : null,
       gender: selectedGender,
-      speaker_name: $("inp-name").value.trim() || null,
+      speaker_name: resolvedName,
       consent: true,
       mode: appConfig.mode || "default",
       access_code: appConfig.access_code_required ? $("inp-access-code").value : null,
@@ -935,15 +1061,26 @@ async function completeSession() {
   launchConfetti($("confetti-canvas"));
 }
 
+function applyDefaultNameToInput(regenerate = false) {
+  if (regenerate) defaultRandomName = generateRandomNickname();
+  const inp = $("inp-name");
+  if (!inp) return;
+  isUsingDefaultName = true;
+  inp.value = defaultRandomName;
+  inp.classList.add("default-name");
+}
+
 function resetForNextPerson() {
   stopAnyPlayback();
   stopConfetti($("confetti-canvas"));
+  syncNextHaloAnimation("none");
   audioEngine.teardown();
   currentSession = null;
   currentIdx = 0;
   lastRenderedIdx = -1;
   cardUiState = "idle";
   isCompletingSession = false;
+  applyDefaultNameToInput(true);
   syncHeaderMode(false);
   $("screen-complete").classList.add("hidden");
   $("screen-recorder").classList.add("hidden");
@@ -1037,21 +1174,21 @@ function renderRecorderCard() {
   retryBtn.textContent = t.retryUpload;
   retryBtn.classList.toggle("hidden", cardUiState !== "upload_error");
 
-  const prevBtn = $("btn-prev-card");
-  prevBtn.disabled = navLocked || currentIdx === 0;
-
   const nextBtn = $("btn-next-card");
   const nextContent = $("right-nav-content");
-  nextBtn.disabled = navLocked;
+  const currentPassed = Boolean(recordedClip) && cardUiState === "review";
 
-  if (doneCount >= total) {
-    nextBtn.className = "btn-primary nav-right-btn";
+  if (doneCount >= total && currentPassed) {
+    nextBtn.disabled = navLocked;
+    nextBtn.className = "btn-primary nav-next-pill";
     nextContent.innerHTML = `${SVG_CHECK}<span>${t.submitShort}</span>`;
-  } else if (recordedClip) {
-    nextBtn.className = "btn-primary nav-circle-btn";
+  } else if (currentPassed) {
+    nextBtn.disabled = navLocked;
+    nextBtn.className = "btn-primary nav-next-circle nav-next-active-shadow";
     nextContent.innerHTML = SVG_NEXT;
   } else {
-    nextBtn.className = "btn-outline nav-circle-btn";
+    nextBtn.disabled = true;
+    nextBtn.className = "nav-next-muted nav-next-circle";
     nextContent.innerHTML = SVG_NEXT;
   }
 
@@ -1182,7 +1319,27 @@ function bindEvents() {
     if (evt.target === $("quit-confirm-modal")) closeQuitModal();
   };
 
-  $("btn-prev-card").onclick = () => jumpToCard(currentIdx - 1);
+  const nameInp = $("inp-name");
+  nameInp.addEventListener("focus", () => {
+    if (isUsingDefaultName) {
+      nameInp.value = "";
+      isUsingDefaultName = false;
+    }
+    nameInp.classList.remove("default-name");
+  });
+  nameInp.addEventListener("input", () => {
+    isUsingDefaultName = false;
+    nameInp.classList.remove("default-name");
+  });
+  nameInp.addEventListener("blur", () => {
+    if (!nameInp.value.trim()) {
+      applyDefaultNameToInput(false);
+    } else {
+      isUsingDefaultName = false;
+      nameInp.classList.remove("default-name");
+    }
+  });
+
   $("btn-next-card").onclick = onRightNavTap;
   $("btn-main-mic").onclick = onMainMicTap;
   $("btn-icon-play").onclick = togglePlayCurrentClip;
@@ -1208,6 +1365,7 @@ function bindEvents() {
 async function init() {
   checkWebViewGuard();
   bindEvents();
+  applyDefaultNameToInput(false);
   applyI18n();
   try {
     await fetchConfig();

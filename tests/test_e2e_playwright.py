@@ -155,8 +155,21 @@ def test_mobile_ui_i18n_webview_wav_encoder_and_full_flow(live_server, tmp_path:
         accent_labels = page.locator("#accent-group button").all_inner_texts()
         assert accent_labels == ["US", "UK", "India", "Mexico", "CN", "Other"]
 
+        # Friendly name label & grayed random default nickname interaction
+        assert page.locator("#lbl-name").inner_text() == "What should we call you?"
+        default_nick = page.locator("#inp-name").input_value()
+        assert len(default_nick) >= 6
+        assert "default-name" in (page.locator("#inp-name").get_attribute("class") or "")
+
+        # Clicking input clears default name; blurring empty restores it
+        page.locator("#inp-name").focus()
+        assert page.locator("#inp-name").input_value() == ""
+        page.locator("#inp-name").blur()
+        assert page.locator("#inp-name").input_value() == default_nick
+
         # Toggle to Chinese and back to English
         page.click("#lang-btn-zh")
+        assert page.locator("#lbl-name").inner_text() == "我怎么称呼你？"
         assert "开始录音" in page.locator("#btn-start-session").inner_text()
         assert page.locator("#accent-group button").all_inner_texts() == [
             "美式 US",
@@ -212,12 +225,20 @@ def test_mobile_ui_i18n_webview_wav_encoder_and_full_flow(live_server, tmp_path:
         assert wav_qc_result["qcQuiet"]["failKey"] == "errQuiet"
         assert wav_qc_result["qcShort"]["failKey"] == "errShort"
 
-        # 4. Mid-session Quit/Abort confirmation & cache purge test
+        # 4. Mid-session Quit/Abort confirmation & cache purge test (using untouched random default name)
         page.locator("#accent-group button", has_text="India").click()
-        page.fill("#inp-name", "AbortTest")
         page.click("#btn-start-session")
         page.wait_for_selector("#screen-recorder:not(.hidden)")
         assert page.locator("#btn-quit-session").is_visible()
+        assert page.locator("#btn-prev-card").count() == 0
+
+        # Verify random default name was used in created session folder
+        saved_meta_1 = page.evaluate("JSON.parse(localStorage.getItem('ok_bdx_session_v1'))")
+        assert f"_IN_M_{default_nick}_" in saved_meta_1["folder_name"]
+
+        # Next button must be disabled & grayed out before recording passes QC
+        assert page.locator("#btn-next-card").is_disabled()
+        assert "nav-next-muted" in (page.locator("#btn-next-card").get_attribute("class") or "")
 
         # Tapping X even at 0/20 ALWAYS asks for confirmation
         page.click("#btn-quit-session")
@@ -231,6 +252,10 @@ def test_mobile_ui_i18n_webview_wav_encoder_and_full_flow(live_server, tmp_path:
         time.sleep(0.45)
         page.click("#btn-main-mic")
         page.wait_for_selector("#center-review-wrap:not(.hidden)", timeout=8000)
+
+        # Next button is now highlighted in Klein Blue & enabled
+        assert not page.locator("#btn-next-card").is_disabled()
+        assert "btn-primary" in (page.locator("#btn-next-card").get_attribute("class") or "")
 
         # Pure graphical icon buttons (no visible text labels)
         assert page.locator("#btn-icon-play").inner_text().strip() == ""
@@ -248,6 +273,7 @@ def test_mobile_ui_i18n_webview_wav_encoder_and_full_flow(live_server, tmp_path:
         # 5. Full E2E session (no_neg=1 -> 15 clips for fast full-cycle + resume + admin check)
         page.goto(f"{base_url}/?no_neg=1", wait_until="networkidle")
         page.locator("#accent-group button", has_text="Mexico").click()
+        page.locator("#inp-name").focus()
         page.fill("#inp-name", "Mateo")
         page.click("#btn-start-session")
         page.wait_for_selector("#screen-recorder:not(.hidden)")

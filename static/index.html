@@ -130,11 +130,9 @@
           <button type="button" id="btn-retry-upload" class="soft-link-btn retry-upload hidden"></button>
 
           <div class="thumb-row">
-            <button type="button" id="btn-prev-card" class="btn-outline nav-circle-btn" aria-label="Previous">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
-            </button>
+            <div></div>
 
-            <div id="center-record-wrap">
+            <div id="center-record-wrap" class="center-slot">
               <button type="button" id="btn-main-mic" class="mic-btn" aria-label="Record">
                 <span id="mic-outer-ring" class="mic-ring"></span>
                 <span id="mic-inner-shape" class="mic-inner"></span>
@@ -150,9 +148,17 @@
               </button>
             </div>
 
-            <button type="button" id="btn-next-card" class="btn-outline nav-right-btn" aria-label="Next">
-              <span id="right-nav-content"></span>
-            </button>
+            <div class="right-slot">
+              <div class="next-halo-wrap">
+                <svg id="next-halo-svg" class="next-halo-svg hidden" viewBox="0 0 66 66" aria-hidden="true">
+                  <circle cx="33" cy="33" r="30" fill="none" stroke="#DCE4F7" stroke-width="2.5" opacity="0.55" />
+                  <circle id="next-halo-circle" cx="33" cy="33" r="30" fill="none" stroke-width="3.2" stroke-linecap="round" />
+                </svg>
+                <button type="button" id="btn-next-card" class="nav-next-muted nav-next-circle" aria-label="Next">
+                  <span id="right-nav-content" class="right-nav-inner"></span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </section>
