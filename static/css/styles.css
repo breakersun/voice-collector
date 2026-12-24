@@ -1474,3 +1474,70 @@ body {
   margin-top: 2px;
 }
 
+.preset-chip {
+  border: 1px solid var(--ikb-border);
+  background: var(--ikb-surface);
+  color: var(--ikb-ink);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.preset-chip:hover {
+  border-color: var(--ikb);
+  color: var(--ikb);
+}
+
+.preset-chip.active {
+  background: var(--ikb);
+  border-color: var(--ikb);
+  color: var(--white);
+}
+
+.filter-search-wrap {
+  flex: 1 1 220px;
+  justify-content: flex-end;
+}
+
+.filter-search-input {
+  width: 100%;
+  max-width: 260px;
+  border: 1px solid var(--ikb-border);
+  background: var(--white);
+  color: var(--ikb-ink);
+  border-radius: 10px;
+  padding: 6px 11px;
+  font-size: 12px;
+  outline: none;
+}
+
+.filter-search-input:focus {
+  border-color: var(--ikb);
+}
+
+.filter-controls-row {
+  padding-top: 8px;
+  border-top: 1px solid #f1f5ff;
+}
+
+.bulk-include-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--ikb-muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.bulk-include-opt input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--ikb);
+  cursor: pointer;
+}
+
+

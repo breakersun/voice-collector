@@ -273,3 +273,68 @@ async def export_dataset_zip(
             "Cache-Control": "no-store",
         },
     )
+
+
+class BulkExportSessionsRequest(BaseModel):
+    session_ids: list[str]
+    include_excluded: bool = False
+
+
+def _validate_selected_session_ids(raw_ids: list[str], *, limit: int = 500) -> set[str]:
+    valid: set[str] = set()
+    for raw in raw_ids:
+        sid = str(raw).strip()
+        if sid and is_valid_session_id(sid):
+            valid.add(sid)
+    if not valid:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No valid session IDs provided.")
+    if len(valid) > limit:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Maximum {limit} sessions per export.")
+    return valid
+
+
+@router.post("/manifest.csv", dependencies=[Depends(require_admin_auth)])
+async def export_selected_manifest_csv(
+    payload: BulkExportSessionsRequest,
+    request: Request,
+) -> Response:
+    selected_ids = _validate_selected_session_ids(payload.session_ids)
+    storage = request.app.state.storage
+    sessions = await storage.list_sessions()
+    filtered = [s for s in sessions if s.get("session_id") in selected_ids]
+
+    csv_text = await asyncio.to_thread(
+        lambda: build_manifest_csv(filtered, include_excluded=payload.include_excluded)
+    )
+    filename = f"manifest_selected_{len(filtered)}.csv"
+    return Response(
+        content=csv_text.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@router.post("/export.zip", dependencies=[Depends(require_admin_auth)])
+async def export_selected_dataset_zip(
+    payload: BulkExportSessionsRequest,
+    request: Request,
+) -> StreamingResponse:
+    selected_ids = _validate_selected_session_ids(payload.session_ids)
+    storage = request.app.state.storage
+    filename = f"ok_bdx_selected_{len(selected_ids)}.zip"
+
+    return StreamingResponse(
+        storage.stream_export_zip_chunks(
+            all_sessions=True,
+            include_excluded=payload.include_excluded,
+            session_ids=selected_ids,
+        ),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
+    )

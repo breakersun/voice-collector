@@ -191,10 +191,13 @@ class StorageBackend(ABC):
         all_sessions: bool = False,
         include_excluded: bool = False,
         session_id: str | None = None,
+        session_ids: set[str] | None = None,
     ) -> AsyncIterator[bytes]:
         """Stream a PKZIP archive in O(1) RAM (one clip in memory at a time, zero /tmp usage)."""
         sessions = await self.list_sessions()
-        if session_id:
+        if session_ids is not None:
+            sessions = [s for s in sessions if s.get("session_id") in session_ids]
+        elif session_id:
             sessions = [s for s in sessions if s.get("session_id") == session_id]
         elif not all_sessions:
             sessions = [s for s in sessions if s.get("completed_at")]
@@ -265,6 +268,7 @@ class StorageBackend(ABC):
         all_sessions: bool = False,
         include_excluded: bool = False,
         session_id: str | None = None,
+        session_ids: set[str] | None = None,
     ) -> tempfile.SpooledTemporaryFile[bytes]:
         tmp: tempfile.SpooledTemporaryFile[bytes] = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024)
         try:
@@ -272,6 +276,7 @@ class StorageBackend(ABC):
                 all_sessions=all_sessions,
                 include_excluded=include_excluded,
                 session_id=session_id,
+                session_ids=session_ids,
             ):
                 tmp.write(chunk)
             tmp.seek(0)

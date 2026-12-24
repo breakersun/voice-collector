@@ -530,3 +530,77 @@ def test_admin_bulk_delete_sessions(test_client):
     assert len(remaining) == 1
     assert remaining[0]["session_id"] == created[2]["session_id"]
 
+
+def test_admin_bulk_export_selected_sessions(test_client):
+    client, _ = test_client
+    adm_headers = {"Authorization": "Bearer test-admin-secret"}
+    wav48 = make_wav_bytes(synthesize_speech_like(48000, 1.5), 48000)
+
+    sessions = []
+    for accent, name in (("IN", "Aarav"), ("MX", "Sofia"), ("US", "Liam")):
+        r = client.post(
+            "/api/sessions",
+            json={"accent": accent, "gender": "M", "speaker_name": name, "consent": True},
+        )
+        assert r.status_code == 201
+        s = r.json()
+        for cid in ("01", "02"):
+            assert (
+                client.put(
+                    f"/api/sessions/{s['session_id']}/clips/{cid}",
+                    content=wav48,
+                    headers={"Authorization": f"Bearer {s['upload_token']}"},
+                ).status_code
+                == 200
+            )
+        sessions.append(s)
+
+    # Exclude clip 02 on first session
+    assert (
+        client.patch(
+            f"/api/admin/sessions/{sessions[0]['session_id']}/clips/02",
+            json={"excluded": True},
+            headers=adm_headers,
+        ).status_code
+        == 200
+    )
+
+    # Empty list -> 400
+    assert client.post("/api/admin/export.zip", json={"session_ids": []}, headers=adm_headers).status_code == 400
+    assert client.post("/api/admin/manifest.csv", json={"session_ids": []}, headers=adm_headers).status_code == 400
+
+    # Export only IN and MX (omit US)
+    selected = [sessions[0]["session_id"], sessions[1]["session_id"]]
+    csv_res = client.post(
+        "/api/admin/manifest.csv",
+        json={"session_ids": selected, "include_excluded": False},
+        headers=adm_headers,
+    )
+    assert csv_res.status_code == 200
+    rows = list(csv.DictReader(io.StringIO(csv_res.text)))
+    assert len(rows) == 3  # 1 active from IN + 2 active from MX
+    assert {r["accent"] for r in rows} == {"IN", "MX"}
+
+    zip_res = client.post(
+        "/api/admin/export.zip",
+        json={"session_ids": selected, "include_excluded": False},
+        headers=adm_headers,
+    )
+    assert zip_res.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(zip_res.content), "r") as zf:
+        names = set(zf.namelist())
+        assert f"{sessions[0]['folder_name']}/01_ok_bdx.wav" in names
+        assert f"{sessions[0]['folder_name']}/02_ok_bdx.wav" not in names
+        assert f"{sessions[1]['folder_name']}/02_ok_bdx.wav" in names
+        assert f"{sessions[2]['folder_name']}/01_ok_bdx.wav" not in names
+
+    # With include_excluded=True, excluded clip 02 is included
+    zip_inc = client.post(
+        "/api/admin/export.zip",
+        json={"session_ids": selected, "include_excluded": True},
+        headers=adm_headers,
+    )
+    with zipfile.ZipFile(io.BytesIO(zip_inc.content), "r") as zf:
+        assert f"{sessions[0]['folder_name']}/02_ok_bdx.wav" in set(zf.namelist())
+
+

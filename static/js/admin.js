@@ -10,7 +10,13 @@ const selectedSessions = new Set();
 let filterStatus = "all"; // "all" | "incomplete" | "completed"
 let filterClips = "any"; // "any" | "0" | "le5" | "lt20" | "eq20" | "custom"
 let filterClipsMax = 5;
+let filterQuality = "any"; // "any" | "clean" | "narrowband" | "bluetooth" | "warnings" | "issues"
+let filterAccent = "any"; // "any" | "US" | "UK" | "IN" | "MX" | "CN" | "Other"
+let filterGender = "any"; // "any" | "M" | "F" | "X"
+let filterTime = "any"; // "any" | "today" | "7d" | "older7d"
+let filterSearch = "";
 let isBulkDeleting = false;
+let isBulkExporting = false;
 
 let activeAudio = null;
 let activeAudioUrl = null;
@@ -60,9 +66,42 @@ function pruneSelection() {
   }
 }
 
+function getSessionQualityFlags(s) {
+  const clips = Object.values(s.clips || {});
+  const activeClips = clips.filter((c) => !c.excluded);
+  const hasNb = activeClips.some((c) => Boolean(c.qc && c.qc.narrowband_suspected));
+  const hasBt = Boolean(s.client && s.client.bluetooth_suspected);
+  const hasWarn = activeClips.some((c) => {
+    const warns = (c.qc && Array.isArray(c.qc.warnings) ? c.qc.warnings : []).filter(
+      (w) => w !== "narrowband_suspected"
+    );
+    return warns.length > 0;
+  });
+  return { hasNb, hasBt, hasWarn, hasAnyIssue: hasNb || hasBt || hasWarn };
+}
+
+function matchesTimeRange(createdAtIso, range) {
+  if (range === "any") return true;
+  if (!createdAtIso) return false;
+  const ts = Date.parse(createdAtIso);
+  if (Number.isNaN(ts)) return false;
+  const now = new Date();
+  if (range === "today") {
+    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    return ts >= startOfDay;
+  }
+  const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+  const diff = Date.now() - ts;
+  if (range === "7d") return diff <= sevenDaysMs;
+  if (range === "older7d") return diff > sevenDaysMs;
+  return true;
+}
+
 function getFilteredSessions() {
   if (!dashboardData) return [];
   const all = dashboardData.sessions || [];
+  const q = filterSearch.trim().toLowerCase();
+
   return all.filter((s) => {
     const isCompleted = Boolean(s.completed_at);
     if (filterStatus === "incomplete" && isCompleted) return false;
@@ -77,12 +116,85 @@ function getFilteredSessions() {
       const cap = Number.isFinite(filterClipsMax) ? Math.max(0, filterClipsMax) : 0;
       if (clipCount > cap) return false;
     }
+
+    if (filterQuality !== "any") {
+      const flags = getSessionQualityFlags(s);
+      if (filterQuality === "clean" && (flags.hasNb || flags.hasBt)) return false;
+      if (filterQuality === "narrowband" && !flags.hasNb) return false;
+      if (filterQuality === "bluetooth" && !flags.hasBt) return false;
+      if (filterQuality === "warnings" && !flags.hasWarn) return false;
+      if (filterQuality === "issues" && !flags.hasAnyIssue) return false;
+    }
+
+    const accent = (s.speaker && s.speaker.accent) || "Other";
+    if (filterAccent !== "any" && accent !== filterAccent) return false;
+
+    const gender = (s.speaker && s.speaker.gender) || "X";
+    if (filterGender !== "any" && gender !== filterGender) return false;
+
+    if (!matchesTimeRange(s.created_at, filterTime)) return false;
+
+    if (q) {
+      const haystack = [
+        s.folder_name,
+        s.session_id,
+        s.speaker && s.speaker.name,
+        s.speaker && s.speaker.accent_other,
+        s.client && s.client.mic_label,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      if (!haystack.includes(q)) return false;
+    }
+
     return true;
   });
 }
 
 function getSelectedVisibleSessions() {
   return getFilteredSessions().filter((s) => selectedSessions.has(s.session_id));
+}
+
+function resetAllFilters() {
+  filterStatus = "all";
+  filterClips = "any";
+  filterClipsMax = 5;
+  filterQuality = "any";
+  filterAccent = "any";
+  filterGender = "any";
+  filterTime = "any";
+  filterSearch = "";
+  const maxInp = $("inp-filter-clips-max");
+  if (maxInp) maxInp.value = "5";
+  const searchInp = $("inp-filter-search");
+  if (searchInp) searchInp.value = "";
+}
+
+function applyPreset(presetName) {
+  const isAlreadyActive = getActivePreset() === presetName;
+  resetAllFilters();
+  if (!isAlreadyActive) {
+    if (presetName === "trash") {
+      filterStatus = "incomplete";
+      filterClips = "le5";
+    } else if (presetName === "review") {
+      filterQuality = "issues";
+    } else if (presetName === "ready") {
+      filterStatus = "completed";
+      filterQuality = "clean";
+    }
+  }
+  renderDashboard();
+}
+
+function getActivePreset() {
+  const noExtra = filterAccent === "any" && filterGender === "any" && filterTime === "any" && !filterSearch.trim();
+  if (!noExtra) return null;
+  if (filterStatus === "incomplete" && filterClips === "le5" && filterQuality === "any") return "trash";
+  if (filterStatus === "all" && filterClips === "any" && filterQuality === "issues") return "review";
+  if (filterStatus === "completed" && filterClips === "any" && filterQuality === "clean") return "ready";
+  return null;
 }
 
 async function loadDashboard() {
@@ -115,9 +227,9 @@ function lockDashboard(showErr = false, customMsg = "") {
   errEl.classList.toggle("hidden", !showErr);
 }
 
-async function downloadAuthenticatedFile(url, filename) {
+async function downloadAuthenticatedFile(url, filename, options = {}) {
   try {
-    const resp = await adminFetch(url);
+    const resp = await adminFetch(url, options);
     if (resp.status === 401) {
       lockDashboard(true);
       return;
@@ -133,6 +245,32 @@ async function downloadAuthenticatedFile(url, filename) {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(objUrl), 2000);
   } catch (_) {}
+}
+
+async function bulkExportSelected(kind) {
+  if (isBulkExporting || isBulkDeleting) return;
+  const targets = getSelectedVisibleSessions();
+  if (!targets.length) return;
+
+  isBulkExporting = true;
+  renderDashboard();
+  try {
+    const ids = targets.map((s) => s.session_id);
+    const includeExcluded = Boolean($("chk-bulk-include-excluded") && $("chk-bulk-include-excluded").checked);
+    const isZip = kind === "zip";
+    const url = isZip ? "/api/admin/export.zip" : "/api/admin/manifest.csv";
+    const filename = isZip
+      ? `ok_bdx_selected_${ids.length}.zip`
+      : `manifest_selected_${ids.length}.csv`;
+    await downloadAuthenticatedFile(url, filename, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session_ids: ids, include_excluded: includeExcluded }),
+    });
+  } finally {
+    isBulkExporting = false;
+    renderDashboard();
+  }
 }
 
 async function toggleClipPlayback(sessionId, clipId) {
@@ -214,7 +352,7 @@ async function deleteSession(sessionId) {
 }
 
 function openBulkDeleteModal() {
-  if (isBulkDeleting) return;
+  if (isBulkDeleting || isBulkExporting) return;
   const targets = getSelectedVisibleSessions();
   if (!targets.length) return;
   const t = I18N[lang];
@@ -276,26 +414,68 @@ async function confirmBulkDelete() {
   }
 }
 
-function renderFilterSelectOptions() {
-  const t = I18N[lang];
-  const sel = $("sel-filter-clips");
+function fillSelect(sel, options, currentVal) {
   if (!sel) return;
-  const opts = [
-    { val: "any", label: t.admClipAny },
-    { val: "0", label: t.admClipZero },
-    { val: "le5", label: t.admClipLe5 },
-    { val: "lt20", label: t.admClipLt20 },
-    { val: "eq20", label: t.admClipEq20 },
-    { val: "custom", label: t.admClipCustom },
-  ];
   sel.innerHTML = "";
-  opts.forEach((o) => {
+  options.forEach((o) => {
     const opt = document.createElement("option");
     opt.value = o.val;
     opt.textContent = o.label;
     sel.appendChild(opt);
   });
-  sel.value = filterClips;
+  sel.value = currentVal;
+}
+
+function renderFilterSelectOptions() {
+  const t = I18N[lang];
+  fillSelect(
+    $("sel-filter-clips"),
+    [
+      { val: "any", label: t.admClipAny },
+      { val: "0", label: t.admClipZero },
+      { val: "le5", label: t.admClipLe5 },
+      { val: "lt20", label: t.admClipLt20 },
+      { val: "eq20", label: t.admClipEq20 },
+      { val: "custom", label: t.admClipCustom },
+    ],
+    filterClips
+  );
+
+  fillSelect(
+    $("sel-filter-quality"),
+    [
+      { val: "any", label: t.admQualAny },
+      { val: "clean", label: t.admQualClean },
+      { val: "narrowband", label: t.admQualNb },
+      { val: "bluetooth", label: t.admQualBt },
+      { val: "warnings", label: t.admQualWarn },
+      { val: "issues", label: t.admQualIssues },
+    ],
+    filterQuality
+  );
+
+  fillSelect(
+    $("sel-filter-accent"),
+    [{ val: "any", label: t.admAccentAny }, ...t.accents],
+    filterAccent
+  );
+
+  fillSelect(
+    $("sel-filter-gender"),
+    [{ val: "any", label: t.admGenderAny }, ...t.genders],
+    filterGender
+  );
+
+  fillSelect(
+    $("sel-filter-time"),
+    [
+      { val: "any", label: t.admTimeAny },
+      { val: "today", label: t.admTimeToday },
+      { val: "7d", label: t.admTime7d },
+      { val: "older7d", label: t.admTimeOlder7d },
+    ],
+    filterTime
+  );
 }
 
 function renderFilterBar(allSessions, filteredSessions) {
@@ -303,6 +483,16 @@ function renderFilterBar(allSessions, filteredSessions) {
   const total = allSessions.length;
   const completedCount = allSessions.filter((s) => Boolean(s.completed_at)).length;
   const incompleteCount = total - completedCount;
+
+  const activePreset = getActivePreset();
+  $("btn-preset-trash").textContent = t.admPresetTrash;
+  $("btn-preset-review").textContent = t.admPresetReview;
+  $("btn-preset-ready").textContent = t.admPresetReady;
+  $("btn-preset-trash").classList.toggle("active", activePreset === "trash");
+  $("btn-preset-review").classList.toggle("active", activePreset === "review");
+  $("btn-preset-ready").classList.toggle("active", activePreset === "ready");
+
+  $("inp-filter-search").placeholder = t.admSearchPh;
 
   $("lbl-filter-status").textContent = t.admFilterStatus;
   $("flt-status-all").textContent = t.admFilterAll(total);
@@ -313,11 +503,21 @@ function renderFilterBar(allSessions, filteredSessions) {
   $("flt-status-incomplete").classList.toggle("active", filterStatus === "incomplete");
   $("flt-status-completed").classList.toggle("active", filterStatus === "completed");
 
-  $("lbl-filter-clips").textContent = t.admFilterClips;
   $("sel-filter-clips").value = filterClips;
+  $("sel-filter-quality").value = filterQuality;
+  $("sel-filter-accent").value = filterAccent;
+  $("sel-filter-gender").value = filterGender;
+  $("sel-filter-time").value = filterTime;
   $("inp-filter-clips-max").classList.toggle("hidden", filterClips !== "custom");
 
-  const hasActiveFilter = filterStatus !== "all" || filterClips !== "any";
+  const hasActiveFilter =
+    filterStatus !== "all" ||
+    filterClips !== "any" ||
+    filterQuality !== "any" ||
+    filterAccent !== "any" ||
+    filterGender !== "any" ||
+    filterTime !== "any" ||
+    filterSearch.trim() !== "";
   const resetBtn = $("btn-filter-reset");
   resetBtn.textContent = t.admFilterReset;
   resetBtn.classList.toggle("hidden", !hasActiveFilter);
@@ -332,9 +532,19 @@ function renderFilterBar(allSessions, filteredSessions) {
 
   $("lbl-select-all").textContent = t.admSelectAll(filteredSessions.length);
   $("lbl-filter-summary").textContent = t.admShowing(filteredSessions.length, total, selCount);
+  $("lbl-bulk-include-excluded").textContent = t.admIncludeExcluded;
+
+  const busy = isBulkDeleting || isBulkExporting;
+  const csvBtn = $("btn-adm-bulk-csv");
+  csvBtn.disabled = selCount === 0 || busy;
+  csvBtn.textContent = isBulkExporting ? t.admBulkExporting : t.admBulkCsvBtn(selCount);
+
+  const zipBtn = $("btn-adm-bulk-zip");
+  zipBtn.disabled = selCount === 0 || busy;
+  zipBtn.textContent = isBulkExporting ? t.admBulkExporting : t.admBulkZipBtn(selCount);
 
   const bulkBtn = $("btn-adm-bulk-del");
-  bulkBtn.disabled = selCount === 0 || isBulkDeleting;
+  bulkBtn.disabled = selCount === 0 || busy;
   bulkBtn.textContent = isBulkDeleting ? t.admBulkDeleting : t.admBulkDelBtn(selCount);
 }
 
@@ -391,8 +601,7 @@ function renderDashboard() {
   filteredSessions.forEach((s) => {
     const clipEntries = Object.entries(s.clips || {}).sort((a, b) => a[0].localeCompare(b[0]));
     const activeCount = clipEntries.filter(([, c]) => !c.excluded).length;
-    const hasNb = clipEntries.some(([, c]) => !c.excluded && c.qc && c.qc.narrowband_suspected);
-    const hasBt = Boolean(s.client && s.client.bluetooth_suspected);
+    const { hasNb, hasBt } = getSessionQualityFlags(s);
     const accentOther = s.speaker && s.speaker.accent_other ? ` (${s.speaker.accent_other})` : "";
     const isExpanded = expandedSessions.has(s.session_id);
     const isSelected = selectedSessions.has(s.session_id);
@@ -595,6 +804,15 @@ function init() {
   $("btn-adm-zip-all").onclick = () => downloadAuthenticatedFile("/api/admin/export.zip?all=1", "ok_bdx_all.zip");
   $("btn-adm-lock").onclick = () => lockDashboard(false);
 
+  $("btn-preset-trash").onclick = () => applyPreset("trash");
+  $("btn-preset-review").onclick = () => applyPreset("review");
+  $("btn-preset-ready").onclick = () => applyPreset("ready");
+
+  $("inp-filter-search").oninput = (evt) => {
+    filterSearch = evt.target.value || "";
+    renderDashboard();
+  };
+
   $("flt-status-all").onclick = () => {
     filterStatus = "all";
     renderDashboard();
@@ -612,18 +830,30 @@ function init() {
     filterClips = evt.target.value;
     renderDashboard();
   };
-
   $("inp-filter-clips-max").oninput = (evt) => {
     const parsed = parseInt(evt.target.value, 10);
     filterClipsMax = Number.isNaN(parsed) ? 0 : Math.max(0, parsed);
     renderDashboard();
   };
+  $("sel-filter-quality").onchange = (evt) => {
+    filterQuality = evt.target.value;
+    renderDashboard();
+  };
+  $("sel-filter-accent").onchange = (evt) => {
+    filterAccent = evt.target.value;
+    renderDashboard();
+  };
+  $("sel-filter-gender").onchange = (evt) => {
+    filterGender = evt.target.value;
+    renderDashboard();
+  };
+  $("sel-filter-time").onchange = (evt) => {
+    filterTime = evt.target.value;
+    renderDashboard();
+  };
 
   $("btn-filter-reset").onclick = () => {
-    filterStatus = "all";
-    filterClips = "any";
-    filterClipsMax = 5;
-    $("inp-filter-clips-max").value = "5";
+    resetAllFilters();
     renderDashboard();
   };
 
@@ -637,6 +867,8 @@ function init() {
     renderDashboard();
   };
 
+  $("btn-adm-bulk-csv").onclick = () => bulkExportSelected("csv");
+  $("btn-adm-bulk-zip").onclick = () => bulkExportSelected("zip");
   $("btn-adm-bulk-del").onclick = openBulkDeleteModal;
   $("btn-bulk-cancel").onclick = closeBulkDeleteModal;
   $("btn-bulk-confirm").onclick = confirmBulkDelete;

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>OK, BDX — Admin</title>
-  <link rel="stylesheet" href="/static/css/styles.css?v=20261223-5" />
+  <link rel="stylesheet" href="/static/css/styles.css?v=20261223-6" />
 </head>
 <body>
   <div class="admin-page">
@@ -52,9 +52,23 @@
 
         <div id="admin-kpis" class="kpi-grid"></div>
 
-        <!-- Filter & Bulk Cleanup Bar -->
+        <!-- Filter & Bulk Action Bar -->
         <div id="admin-filter-bar" class="admin-filter-card">
+          <!-- Row 1: Quick Presets + Search + Reset -->
           <div class="filter-row">
+            <div class="filter-group">
+              <button type="button" id="btn-preset-trash" class="preset-chip"></button>
+              <button type="button" id="btn-preset-review" class="preset-chip"></button>
+              <button type="button" id="btn-preset-ready" class="preset-chip"></button>
+            </div>
+            <div class="filter-group filter-search-wrap">
+              <input id="inp-filter-search" type="search" class="filter-search-input" />
+              <button type="button" id="btn-filter-reset" class="btn-outline admin-btn-xs hidden"></button>
+            </div>
+          </div>
+
+          <!-- Row 2: Multi-dimensional Filters -->
+          <div class="filter-row filter-controls-row">
             <div class="filter-group">
               <span id="lbl-filter-status" class="filter-label"></span>
               <div class="filter-pills">
@@ -65,20 +79,31 @@
             </div>
 
             <div class="filter-group">
-              <label id="lbl-filter-clips" for="sel-filter-clips" class="filter-label"></label>
-              <select id="sel-filter-clips" class="filter-select"></select>
+              <select id="sel-filter-clips" class="filter-select" aria-label="Clip count"></select>
               <input id="inp-filter-clips-max" type="number" min="0" max="99" value="5" class="filter-num-input hidden" aria-label="Max clips" />
-              <button type="button" id="btn-filter-reset" class="btn-outline admin-btn-xs hidden"></button>
+              <select id="sel-filter-quality" class="filter-select" aria-label="Audio quality"></select>
+              <select id="sel-filter-accent" class="filter-select" aria-label="Accent"></select>
+              <select id="sel-filter-gender" class="filter-select" aria-label="Gender"></select>
+              <select id="sel-filter-time" class="filter-select" aria-label="Time range"></select>
             </div>
           </div>
 
+          <!-- Row 3: Selection + Batch Export & Cleanup -->
           <div class="bulk-row">
-            <label class="bulk-select-all">
-              <input id="chk-select-all" type="checkbox" />
-              <span id="lbl-select-all"></span>
-            </label>
-            <div class="bulk-right">
+            <div class="filter-group">
+              <label class="bulk-select-all">
+                <input id="chk-select-all" type="checkbox" />
+                <span id="lbl-select-all"></span>
+              </label>
               <span id="lbl-filter-summary" class="filter-summary"></span>
+            </div>
+            <div class="bulk-right">
+              <label class="bulk-include-opt">
+                <input id="chk-bulk-include-excluded" type="checkbox" />
+                <span id="lbl-bulk-include-excluded"></span>
+              </label>
+              <button type="button" id="btn-adm-bulk-csv" class="btn-outline admin-btn" disabled></button>
+              <button type="button" id="btn-adm-bulk-zip" class="btn-primary admin-btn" disabled></button>
               <button type="button" id="btn-adm-bulk-del" class="btn-danger admin-btn" disabled></button>
             </div>
           </div>
@@ -104,6 +129,6 @@
     </div>
   </div>
 
-  <script type="module" src="/static/js/admin.js?v=20261223-5"></script>
+  <script type="module" src="/static/js/admin.js?v=20261223-6"></script>
 </body>
 </html>
